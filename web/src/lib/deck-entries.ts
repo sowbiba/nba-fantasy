@@ -36,8 +36,17 @@ export type RecoRow = {
  *  réservé le 02/12 et l'avancer coûtait ~5 points sur le deck. */
 export function buildDeckEntries(input: {
   today: string; nights: NightRow[]; picks: PickRow[]; plan: PlanRow[]; tonightRecos: RecoRow[];
+  /** Dernier changement du deck (deck_state, migration 036) et instants de
+   *  calcul du plan et des recos : un calcul antérieur au changement du deck
+   *  ne propose rien (29/11/2026, Harden proposé d'après le plan de 20h30
+   *  alors que Mitchell venait d'être posé au 01/12). */
+  deckChangedAt?: string | null; planGeneratedAt?: string | null; recosComputedAt?: string | null;
 }): DeckEntry[] {
   const { today, nights, picks, plan, tonightRecos } = input;
+  const before = (t: string | null | undefined) =>
+    !!input.deckChangedAt && !!t && Date.parse(t) < Date.parse(input.deckChangedAt);
+  const planStale = before(input.planGeneratedAt);
+  const recosStale = before(input.recosComputedAt);
   const pickBy = new Map(picks.map((p) => [p.date, p]));
   const planBy = new Map(plan.map((p) => [p.night, p]));
   return nights.map((n) => {
@@ -46,6 +55,7 @@ export function buildDeckEntries(input: {
     const pick = pr ? { playerId: pr.player_id, name: pj?.name ?? "?", injuryStatus: pj?.injury_status ?? null } : null;
     let proposal: DeckEntry["proposal"] = null;
     if (n.date === today) {
+      if (recosStale) return { night: n.date, closingAt: n.closing_at, pick, proposal };
       const top = [...tonightRecos].sort((a, b) => a.rank - b.rank)[0];
       const mine = tonightRecos.find((r) => r.player_id === pick?.playerId);
       const asProposal = (r: RecoRow) => ({ playerId: r.player_id, name: one(r.players)?.name ?? "?",
@@ -67,7 +77,7 @@ export function buildDeckEntries(input: {
       // bloqué, la proposition est périmée.
       const stale = pl && picks.some((p) => p.player_id === pl.player_id && p.date !== n.date
                                            && Math.abs(dayDiff(p.date, n.date)) < COOLDOWN_DAYS);
-      if (pl && !stale) {
+      if (pl && !stale && !planStale) {
         proposal = { playerId: pl.player_id, name: one(pl.players)?.name ?? "?",
                      expected: Number(pl.projection) * Number(pl.p_play) };
       }
@@ -93,11 +103,18 @@ export async function loadDeckEntries(db: any, today: string): Promise<DeckEntry
     ? await db.from("plan").select("night, player_id, projection, p_play, players(name)")
         .eq("generated_at", generatedAt).gte("night", today).lte("night", last)
     : { data: [], error: null };
-  const recos: Res<RecoRow> = await db.from("recommendations")
-    .select("player_id, rank, estimated_score, net_gain, net_gain_vs, players(name)").eq("date", today);
-  for (const [what, r] of [["nights", nights], ["picks", picks], ["plan", latest], ["plan", plan], ["recommendations", recos]] as const) {
+  const recos: Res<RecoRow & { computed_at?: string | null }> = await db.from("recommendations")
+    .select("player_id, rank, estimated_score, net_gain, net_gain_vs, computed_at, players(name)").eq("date", today);
+  const deck: Res<{ changed_at: string }> = await db.from("deck_state").select("changed_at").eq("id", 1);
+  for (const [what, r] of [["nights", nights], ["picks", picks], ["plan", latest], ["plan", plan],
+                           ["recommendations", recos], ["deck_state", deck]] as const) {
     if (r.error) throw new Error(`${what} : ${r.error.message ?? r.error}`);
   }
+  // L'instant le plus ancien des recos du soir : une seule ligne d'avant le
+  // changement du deck suffit à les rendre suspectes.
+  const recosComputedAt = (recos.data ?? []).map((r) => r.computed_at).filter((t): t is string => !!t)
+    .sort()[0] ?? null;
   return buildDeckEntries({ today, nights: nights.data ?? [], picks: picks.data ?? [], plan: plan.data ?? [],
-                            tonightRecos: recos.data ?? [] });
+                            tonightRecos: recos.data ?? [], deckChangedAt: deck.data?.[0]?.changed_at ?? null,
+                            planGeneratedAt: generatedAt ?? null, recosComputedAt });
 }
