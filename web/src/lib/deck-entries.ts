@@ -106,8 +106,10 @@ export async function loadDeckEntries(db: any, today: string): Promise<DeckEntry
   const recos: Res<RecoRow & { computed_at?: string | null }> = await db.from("recommendations")
     .select("player_id, rank, estimated_score, net_gain, net_gain_vs, computed_at, players(name)").eq("date", today);
   const deck: Res<{ changed_at: string }> = await db.from("deck_state").select("changed_at").eq("id", 1);
+  // deck_state (migration 036) absente ou illisible : on garde le
+  // comportement d'avant plutôt que de couper toute la vérification.
   for (const [what, r] of [["nights", nights], ["picks", picks], ["plan", latest], ["plan", plan],
-                           ["recommendations", recos], ["deck_state", deck]] as const) {
+                           ["recommendations", recos]] as const) {
     if (r.error) throw new Error(`${what} : ${r.error.message ?? r.error}`);
   }
   // L'instant le plus ancien des recos du soir : une seule ligne d'avant le
@@ -115,6 +117,6 @@ export async function loadDeckEntries(db: any, today: string): Promise<DeckEntry
   const recosComputedAt = (recos.data ?? []).map((r) => r.computed_at).filter((t): t is string => !!t)
     .sort()[0] ?? null;
   return buildDeckEntries({ today, nights: nights.data ?? [], picks: picks.data ?? [], plan: plan.data ?? [],
-                            tonightRecos: recos.data ?? [], deckChangedAt: deck.data?.[0]?.changed_at ?? null,
+                            tonightRecos: recos.data ?? [], deckChangedAt: deck.error ? null : deck.data?.[0]?.changed_at ?? null,
                             planGeneratedAt: generatedAt ?? null, recosComputedAt });
 }
