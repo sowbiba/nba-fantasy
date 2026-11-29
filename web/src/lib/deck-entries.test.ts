@@ -53,6 +53,30 @@ describe("buildDeckEntries", () => {
     expect(e.proposal).toBeNull();
   });
 
+  it("plan et recos calculés avant le dernier changement du deck : aucune proposition", () => {
+    // 29/11/2026 20h45 : plan de 20h30 (Harden le 01/12), deck changé à 20h34
+    // (Mitchell le 01/12, Barnes ce soir) → fausse alerte « Harden à la place de Mitchell ».
+    const n2 = [{ date: "2026-11-29", closing_at: "2026-11-29T20:30:00Z" }, { date: "2026-12-01", closing_at: "2026-12-01T23:00:00Z" }];
+    const build = (deckChangedAt: string | null) => buildDeckEntries({
+      today: "2026-11-29", nights: n2, deckChangedAt,
+      planGeneratedAt: "2026-11-29T19:30:02Z", recosComputedAt: "2026-11-29T19:30:02Z",
+      picks: [{ date: "2026-11-29", player_id: 5, players: { name: "Barnes", injury_status: null } },
+              { date: "2026-12-01", player_id: 1, players: { name: "Mitchell", injury_status: null } }],
+      plan: [{ night: "2026-12-01", player_id: 2, projection: 32.7, p_play: 1, players: { name: "Harden" } }],
+      tonightRecos: [{ player_id: 1, rank: 1, estimated_score: 37.4, players: { name: "Mitchell" } }],
+    });
+    const [tonight, later] = build("2026-11-29T19:34:01Z");
+    expect(tonight.proposal).toBeNull();
+    expect(later.proposal).toBeNull();
+    expect(later.pick?.name).toBe("Mitchell");
+    // Deck inchangé depuis le calcul : les propositions reviennent.
+    const [t2, l2] = build("2026-11-29T19:00:00Z");
+    expect(t2.proposal?.name).toBe("Mitchell");
+    expect(l2.proposal?.name).toBe("Harden");
+    // Date du deck inconnue : comportement d'avant.
+    expect(build(null)[1].proposal?.name).toBe("Harden");
+  });
+
   it("soirée sans pick ni plan : entrée vide", () => {
     const [, e] = buildDeckEntries({ today, nights, picks: [], plan: [], tonightRecos: [] });
     expect(e).toEqual({ night: "2026-11-27", closingAt: "2026-11-27T23:00:00Z", pick: null, proposal: null });
