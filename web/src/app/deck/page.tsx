@@ -4,6 +4,7 @@ import { getViewer, ownerDb } from "@/lib/viewer";
 import { addDays, deckDate } from "@/lib/date";
 import { Night, Player } from "@/types";
 import DeckNight from "@/components/DeckNight";
+import { hasReturned } from "@/lib/injury-return";
 
 export const revalidate = 0;
 
@@ -38,6 +39,24 @@ export default async function DeckPage() {
   const games = (gamesRes.data || []) as { id: string; date: string; home_team: string; away_team: string }[];
   const dataError = [nightsRes, planRes, picksRes, playersRes, gamesRes].some((r) => r.error);
 
+  // Picks avec un dernier signalement daté : ont-ils déjà rejoué normalement
+  // (quarantaine levée, miroir du moteur) ? Erreur de lecture → pas revenu.
+  const flagged = [...new Set(picks.map((p) => players.get(p.player_id))
+    .filter((pl): pl is Player => !!pl?.injury_last_status && !!pl?.injury_last_seen))];
+  const returned = new Set<number>();
+  await Promise.all(flagged.map(async (pl) => {
+    const [logRes, teamRes] = await Promise.all([
+      supabase.from("game_logs").select("date, minutes").eq("player_id", pl.id).order("date", { ascending: false }).limit(1),
+      supabase.from("games").select("date").or(`home_team.eq.${pl.team},away_team.eq.${pl.team}`)
+        .lt("date", today).order("date", { ascending: false }).limit(1),
+    ]);
+    if (logRes.error || teamRes.error) return;
+    if (hasReturned({ lastSeen: pl.injury_last_seen!, teamLastGame: teamRes.data?.[0]?.date ?? null,
+                      lastLog: logRes.data?.[0] ?? null, usualMinutes: pl.avg_minutes_l10 ?? null })) {
+      returned.add(pl.id);
+    }
+  }));
+
   return (
     <div className="px-4 py-5 animate-fade-in">
       <h1 className="font-display text-4xl leading-none tracking-wide text-white">
@@ -62,7 +81,7 @@ export default async function DeckPage() {
             <DeckNight key={n.date} date={n.date} closingAt={n.closing_at} nGames={n.n_eligible_games}
               isPhantom={n.is_phantom} isToday={n.date === today} mode={n.mode}
               pick={pick && pickPlayer ? { playerId: pickPlayer.id, name: pickPlayer.name, team: pickPlayer.team, injury: pickPlayer.injury_status, injuryReturn: pickPlayer.injury_return_date ?? null,
-                lastInjury: pickPlayer.injury_last_status && pickPlayer.injury_last_seen ? { status: pickPlayer.injury_last_status, seen: pickPlayer.injury_last_seen } : null,
+                lastInjury: pickPlayer.injury_last_status && pickPlayer.injury_last_seen ? { status: pickPlayer.injury_last_status, seen: pickPlayer.injury_last_seen, returned: returned.has(pickPlayer.id) } : null,
                 isX2: pick.is_x2 } : null}
               suggestion={s && sPlayer && sGame ? { playerId: sPlayer.id, name: sPlayer.name, team: sPlayer.team, gameId: sGame.id, projection: s.projection, explanation: s.explanation, isX2: s.is_x2,
                 reservedOn: picks.find((x) => x.player_id === sPlayer.id && x.date !== n.date)?.date ?? null } : null} />
