@@ -12,7 +12,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 async function getData(start: string) {
   const { data } = await supabase.from("games").select("*")
     .gte("date", start).lte("date", addDays(start, 6))
-    // Miroir de ELIGIBLE_TYPES (engine/rules/game_types.py, R4).
+    // Miroir de COMPETITIVE_TYPES (engine/rules/game_types.py) : tous les vrais
+    // matchs, finale NBA Cup comprise (pas une soirée TTFL, mais un match).
     .in("game_type", ["regular", "cup_final", "playoffs"])
     .order("date", { ascending: false }).limit(300);
   return { games: (data || []) as Game[] };

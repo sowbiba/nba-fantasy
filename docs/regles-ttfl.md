@@ -18,7 +18,7 @@ Légende : **SR** = saison régulière, **PO** = playoffs.
 | R8 | **Fermeture du deck** : 00:00 heure de Paris, ou l'heure du **premier match de la soirée** s'il est plus tôt. | ✓ | ✓ | FAQ |
 | R9 | **Deck anticipé** : picks réservables jusqu'à 14 jours à l'avance et modifiables jusqu'à la fermeture. Une réservation bloque le joueur comme un pick (R3/R4). L'app suit le deck (statut « réservé »). | ✓ | ✓ | FAQ + décision |
 | R10 | **Bonus x2** : 1 par mois, de novembre à avril (le mois se lit sur la date US du match). Perdu s'il n'est pas utilisé dans le mois. Double le score, y compris négatif. Perdu (et 0) si le joueur ne joue pas. Activable jusqu'à la fermeture. | ✓ | – | FAQ |
-| R11 | **Soirées éligibles** : saison régulière (**NBA Cup comprise, finale incluse**) et playoffs. **Exclus** : présaison, play-in, All-Star. La date d'une soirée = date US du match. | ✓ | ✓ | Décision |
+| R11 | **Soirées éligibles** : saison régulière (**NBA Cup comprise jusqu'aux demi-finales**) et playoffs. **Exclus** : présaison, play-in, All-Star et **finale NBA Cup** (TrashTalk ne la propose pas : deck du 10/12/2026 sans soirée du 11/12). La date d'une soirée = date US du match. | ✓ | ✓ | Décision |
 | R12 | **Play-in** : aucune soirée de pick entre la fin de la SR et le 1er match du 1er tour. | – | – | Décision |
 | R13 | **Match fantôme** (G5-G7 d'une série terminée) : ce n'est pas une soirée TTFL. Une soirée sans match éligible n'existe pas (ni pick, ni 0). Une réservation posée sur un match fantôme doit déclencher une **alerte** pour la déplacer avant la fermeture. | – | ✓ | Décision |
 | R14 | **Soirée éligible sans pick** = **0 réel** : compte dans le total et dans la moyenne, mais ne bloque aucun joueur. | ✓ | ✓ | Décision |

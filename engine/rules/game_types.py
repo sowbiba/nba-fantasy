@@ -16,7 +16,12 @@ _PREFIX_TYPES = {
     "006": "cup_final",
 }
 
-ELIGIBLE_TYPES = frozenset({"regular", "cup_final", "playoffs"})
+# Soirées TTFL (R11) : TrashTalk ne propose pas la finale NBA Cup (deck du
+# 10/12/2026 sans soirée du 11/12). Les demi-finales sont typées `regular`.
+ELIGIBLE_TYPES = frozenset({"regular", "playoffs"})
+
+# Matchs comptés par l'Elo : la finale NBA Cup est un vrai match, gardée.
+COMPETITIVE_TYPES = ELIGIBLE_TYPES | {"cup_final"}
 
 
 def game_type_of(game_id: str) -> str:
@@ -46,6 +51,10 @@ def season_of(game_id: str, game_date: date) -> str:
 
 def is_eligible(game_type: str) -> bool:
     return game_type in ELIGIBLE_TYPES
+
+
+def is_competitive(game_type: str) -> bool:
+    return game_type in COMPETITIVE_TYPES
 
 
 def mode_of(game_type: str) -> str:

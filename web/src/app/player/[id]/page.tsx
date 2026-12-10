@@ -20,7 +20,7 @@ async function getLastGames(playerId: number): Promise<{ games: LastGame[]; erro
     .select("game_id, date, is_home, minutes, pts, reb, ast, stl, blk, tov, fgm, fga, tpm, tpa, ftm, fta, ttfl_score, games!inner(home_team, away_team, game_type, season)")
     .eq("player_id", playerId)
     // Miroir de ELIGIBLE_TYPES (engine/rules/game_types.py, R4).
-    .in("games.game_type", ["regular", "cup_final", "playoffs"])
+    .in("games.game_type", ["regular", "playoffs"])
     .eq("games.season", seasonForDate(deckDate()))
     .order("date", { ascending: false })
     .limit(5);

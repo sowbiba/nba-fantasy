@@ -117,6 +117,14 @@ def test_ratings_before_ignore_la_presaison():
     assert ratings == {}
 
 
+def test_ratings_before_compte_la_finale_nba_cup():
+    # La finale n'est pas une soirée TTFL (R11) mais reste un vrai match :
+    # l'Elo la garde.
+    games = [_game("g1", date(2026, 12, 15), "DEN", "LAL", game_type="cup_final")]
+    ratings = ratings_before(games, date(2026, 12, 16), EloParams())
+    assert set(ratings) == {"DEN", "LAL"}
+
+
 def test_ratings_before_ordre_des_matchs_du_meme_jour_sans_effet():
     g1 = _game("g1", date(2026, 11, 1), "DEN", "LAL")
     g2 = _game("g2", date(2026, 11, 1), "BOS", "MIA")

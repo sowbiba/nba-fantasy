@@ -17,7 +17,7 @@ from engine.explain.texts import challenge_explanation, plan_explanation, reco_t
 from engine.io.espn import match_injury_to_player
 from engine.rules.availability import PickRow, SecondChance
 from engine.rules.calendar import PARIS, build_nights
-from engine.rules.game_types import is_eligible, previous_season, season_for_date
+from engine.rules.game_types import is_competitive, previous_season, season_for_date
 from engine.stats.aggregates import player_aggregates
 from engine.stats.availability_prob import REST_STATUS, is_rest
 from engine.stats.elo import PRODUCTION_ELO, EloParams, game_season, is_countable, predict, ratings_before
@@ -118,8 +118,8 @@ def team_elo_rows(season_games: list[dict], today: date, season: str, ratings: d
 
 def game_prediction_rows(window: list[dict], today: date, ratings: dict[str, float],
                          absent: dict[str, float], p: EloParams, now: datetime) -> list[dict]:
-    """Lignes `game_predictions` pour les matchs à venir ÉLIGIBLES (R11/R12 :
-    saison régulière, `cup_final`, playoffs — pas de préparation/all-star,
+    """Lignes `game_predictions` pour les vrais matchs à venir (saison
+    régulière, finale NBA Cup comprise, playoffs — pas de préparation/all-star,
     que l'Elo ne voit jamais) et non terminés de la fenêtre `today` →
     `today + PREDICTION_WINDOW_DAYS` jours, avec la correction blessures des
     statuts ACTUELS (`absent`, calculée une seule fois pour toute la
@@ -127,7 +127,7 @@ def game_prediction_rows(window: list[dict], today: date, ratings: dict[str, flo
     synchro, même si elle ne dit presque rien d'un match dans 10 jours —
     spec L3a §3)."""
     horizon = today + timedelta(days=PREDICTION_WINDOW_DAYS)
-    upcoming = [g for g in window if g.get("status") != "final" and is_eligible(g.get("game_type", "unknown"))
+    upcoming = [g for g in window if g.get("status") != "final" and is_competitive(g.get("game_type", "unknown"))
                and today <= _d(g["date"]) <= horizon]
     rows = []
     for g in upcoming:

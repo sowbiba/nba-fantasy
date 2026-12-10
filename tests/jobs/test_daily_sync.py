@@ -273,6 +273,14 @@ def test_game_prediction_rows_hors_fenetre_ou_matchs_termines_ignores():
     assert [r["game_id"] for r in rows] == ["ok"]
 
 
+def test_game_prediction_rows_predit_la_finale_nba_cup():
+    # Pas une soirée TTFL (R11) mais un vrai match : l'Elo le prédit.
+    games = [{"id": "finale", "date": TODAY.isoformat(), "home_team": "LAL", "away_team": "DEN",
+              "status": "scheduled", "game_type": "cup_final"}]
+    rows = game_prediction_rows(games, TODAY, {"LAL": 1500.0, "DEN": 1500.0}, {}, EloParams(), NOW)
+    assert [r["game_id"] for r in rows] == ["finale"]
+
+
 def test_game_prediction_rows_joueur_out_baisse_la_probabilite_de_son_equipe():
     # Correction blessures activée (elo_per_share > 0) : la part d'absents de
     # l'équipe à domicile (LAL) baisse sa note et donc sa probabilité de

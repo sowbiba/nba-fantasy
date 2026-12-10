@@ -83,7 +83,7 @@ describe("toDayRows", () => {
       log({ player_id: 6, games: { home_team: "BOS", away_team: "LAL", game_type: "preseason" } }),
       log({ player_id: 7, ttfl_score: -3, games: { home_team: "BOS", away_team: "LAL", game_type: "cup_final" } }),
     ]);
-    expect(rows.map((r) => r.playerId)).toEqual([2, 3, 1, 7]);
+    expect(rows.map((r) => r.playerId)).toEqual([2, 3, 1]);
   });
 
   it("nom manquant → identifiant", () => {

@@ -15,7 +15,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
-from engine.rules.game_types import is_eligible, season_for_date
+from engine.rules.game_types import is_competitive, season_for_date
 from engine.stats.profile import GameLog
 
 START_RATING = 1500.0
@@ -72,14 +72,14 @@ def game_season(game: dict) -> str:
 
 
 def is_countable(game: dict) -> bool:
-    """Match utilisable par l'Elo : terminé, scores connus, type éligible
-    (R11/R12). Public — réutilisé par le rejeu incrémental (`elo_report`,
+    """Match utilisable par l'Elo : terminé, scores connus, vrai match
+    (saison régulière, finale NBA Cup comprise, et playoffs). Public — réutilisé par le rejeu incrémental (`elo_report`,
     tâche 3) pour filtrer/trier les matchs exactement comme `ratings_before`."""
     return (
         game.get("status") == "final"
         and game.get("home_score") is not None
         and game.get("away_score") is not None
-        and is_eligible(game.get("game_type", "unknown"))
+        and is_competitive(game.get("game_type", "unknown"))
     )
 
 

@@ -93,10 +93,10 @@ def test_build_nights_soiree_uniquement_fantome():
     assert (n.mode, n.n_eligible_games, n.is_phantom) == ("playoffs", 0, True)
 
 
-def test_build_nights_finale_nba_cup_est_une_soiree_sr():
+def test_build_nights_finale_nba_cup_n_est_pas_une_soiree():
+    # R11 : TrashTalk saute la soirée de la finale NBA Cup (10/12/2026).
     games = [_game("0062600001", "2026-12-15", "OKC", "MIL", "cup_final", season="2026-27")]
-    [n] = build_nights(games, [])
-    assert (n.mode, n.n_eligible_games) == ("regular", 1)
+    assert build_nights(games, []) == []
 
 
 def test_build_nights_date_en_datetime_reste_une_date_simple():

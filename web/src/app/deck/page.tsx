@@ -35,7 +35,7 @@ export default async function DeckPage() {
   const gamesRes = await supabase.from("games").select("id, date, home_team, away_team")
     .gte("date", today).lte("date", until)
     // Miroir de ELIGIBLE_TYPES (engine/rules/game_types.py, R4).
-    .in("game_type", ["regular", "cup_final", "playoffs"]);
+    .in("game_type", ["regular", "playoffs"]);
   const games = (gamesRes.data || []) as { id: string; date: string; home_team: string; away_team: string }[];
   const dataError = [nightsRes, planRes, picksRes, playersRes, gamesRes].some((r) => r.error);
 

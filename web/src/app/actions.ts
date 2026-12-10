@@ -209,7 +209,8 @@ export async function playersForNight(date: string): Promise<{ id: number; name:
   if ("err" in admin) return [];
   const { db } = admin;
   const { data: games } = await db.from("games").select("id, home_team, away_team")
-    .eq("date", date).in("game_type", ["regular", "cup_final", "playoffs"]);
+    // Miroir de ELIGIBLE_TYPES (engine/rules/game_types.py, R11).
+    .eq("date", date).in("game_type", ["regular", "playoffs"]);
   // Match de chaque équipe ce soir-là (nécessaire à savePick depuis le Deck).
   const gameByTeam = new Map((games ?? []).flatMap((g) => [[g.home_team, g.id], [g.away_team, g.id]] as [string, string][]));
   if (!gameByTeam.size) return [];
