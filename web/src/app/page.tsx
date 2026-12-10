@@ -21,7 +21,7 @@ async function getPublicData() {
   const deck = deckDate();
   // Miroir de ELIGIBLE_TYPES (engine/rules/game_types.py, R4).
   const { data, error } = await supabase.from("games").select("*").eq("date", deck)
-    .in("game_type", ["regular", "cup_final", "playoffs"]).order("tip_off");
+    .in("game_type", ["regular", "playoffs"]).order("tip_off");
   return { deck, games: (data || []) as Game[], dataError: !!error };
 }
 
@@ -88,7 +88,7 @@ async function getData() {
   const plan = (planRes.data as PlanRow | null) ?? null;
   const games = ((gamesRes.data || []) as Game[]).filter((g) =>
     // Miroir de ELIGIBLE_TYPES (engine/rules/game_types.py, R4).
-    ["regular", "cup_final", "playoffs"].includes(g.game_type));
+    ["regular", "playoffs"].includes(g.game_type));
   const recs = (recsRes.data || []) as Recommendation[];
   const pick = (pickRes.data as Pick | null) ?? null;
 

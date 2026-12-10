@@ -17,7 +17,9 @@ def test_type_et_saison(case):
 
 
 @pytest.mark.parametrize("game_type,eligible", [
-    ("regular", True), ("cup_final", True), ("playoffs", True),
+    ("regular", True), ("playoffs", True),
+    # R11 : TrashTalk ne propose pas la finale NBA Cup (constaté le 10/12/2026).
+    ("cup_final", False),
     ("preseason", False), ("playin", False), ("allstar", False), ("unknown", False),
 ])
 def test_eligibilite(game_type, eligible):

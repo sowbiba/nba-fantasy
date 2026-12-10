@@ -40,7 +40,7 @@ function shortDay(iso: string): string {
   return `${wd} ${frDayMonth(iso)}`;
 }
 
-const TYPE_LABEL: Record<string, string> = { playoffs: "Playoffs", cup_final: "Finale NBA Cup" };
+const TYPE_LABEL: Record<string, string> = { playoffs: "Playoffs" };
 
 function Unavailable() {
   return (

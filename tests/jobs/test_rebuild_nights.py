@@ -47,7 +47,7 @@ def test_rebuild_nights_ecrit_uniquement_dates_avant_aujourd_hui():
         _game("002262600002", day_before_today, "BOS", "DEN", "regular"),
         _game("002262600003", today, "GSW", "LAL", "regular"),
         _game("002262600004", after_today, "BOS", "GSW", "regular"),
-        # Cup final (eligible)
+        # Cup final (not eligible)
         _game("006262600001", before, "DEN", "BOS", "cup_final"),
         _game("006262600002", day_before_today, "LAL", "DEN", "cup_final"),
     ]
@@ -179,8 +179,8 @@ def test_rebuild_nights_tip_off_none_uses_midnight():
     assert closing.hour == 0 and closing.minute == 0
 
 
-def test_rebuild_nights_regular_and_cup_final_eligible():
-    """Regular et Cup final sont tous deux écrites."""
+def test_rebuild_nights_cup_final_not_eligible():
+    """La finale NBA Cup ne compte pas dans la soirée (R11, 10/12/2026)."""
     d = date(2026, 10, 28)
     games = [
         _game("002262600001", d, "DEN", "LAL", "regular"),
@@ -190,10 +190,9 @@ def test_rebuild_nights_regular_and_cup_final_eligible():
     repo = FakeRepo(games=games)
     count = run(repo, season="2026-27", today=TODAY, now=NOW)
 
-    # Both should be in the same night
     assert count == 1
     night = repo.nights[0]
-    assert night["n_eligible_games"] == 2
+    assert night["n_eligible_games"] == 1
 
 
 def test_rebuild_nights_playoffs_eligible():
