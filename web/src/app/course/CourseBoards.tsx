@@ -127,7 +127,7 @@ export default function CourseBoards({ boards, cards, night }: {
       </div>
       <BoardTable board={board} onPick={setOpen} />
       {board.key === "month" && (
-        <p className="mt-1 text-[10px] text-[color:var(--color-text-dim)]">★ x2 encore disponible ce mois-ci · ☆? x2 probablement joué · touche un membre pour sa fiche</p>
+        <p className="mt-1 text-[10px] text-[color:var(--color-text-dim)]">★ x2 encore disponible ce mois-ci · ☆? x2 probablement joué · proj. = moyenne du mois × soirs restants (+ x2 s&apos;il reste) · touche un membre pour sa fiche</p>
       )}
       {card && <Card card={card} night={night} onClose={() => setOpen(null)} />}
     </section>

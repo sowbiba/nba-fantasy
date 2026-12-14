@@ -12,11 +12,10 @@ export function standings(rows: TotalRow[]): Standing[] {
     .map((r, i) => ({ ...r, rank: i + 1, gapToMe: r.total - me }));
 }
 
-const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
-
-/** Total du mois + moyenne récente × soirées restantes (+ un x2 à la moyenne s'il reste). */
-export function monthProjection(monthTotal: number, last14: number[], nightsLeft: number, x2Left: boolean): number {
-  const a = avg(last14);
+/** Total du mois + moyenne du mois (total ÷ soirées jouées, donnée complète
+ *  pour tous sur TrashTalk) × soirées restantes, + un x2 à la moyenne s'il reste. */
+export function monthProjection(monthTotal: number, nightsPlayed: number, nightsLeft: number, x2Left: boolean): number {
+  const a = nightsPlayed > 0 ? monthTotal / nightsPlayed : 0;
   return Math.round(monthTotal + a * nightsLeft + (x2Left ? a : 0));
 }
 

@@ -22,10 +22,10 @@ describe("standings", () => {
 });
 
 describe("monthProjection", () => {
-  it("moyenne des derniers soirs × soirs restants, + x2 restant", () => {
-    expect(monthProjection(524, [40, 30], 10, false)).toBe(874);
-    expect(monthProjection(524, [40, 30], 10, true)).toBe(909);
-    expect(monthProjection(524, [], 10, true)).toBe(524);
+  it("moyenne du mois × soirs restants, + x2 restant", () => {
+    expect(monthProjection(520, 13, 10, false)).toBe(920);
+    expect(monthProjection(520, 13, 10, true)).toBe(960);
+    expect(monthProjection(0, 0, 10, true)).toBe(0);
   });
 });
 

@@ -52,7 +52,6 @@ const monthEnd = (iso: string) => {
   const [y, m] = iso.split("-").map(Number);
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 };
-const counted = (p: GroupPick) => (p.score ?? 0) * (p.is_x2 ? 2 : 1);
 
 export async function loadCourse(): Promise<CourseData | null> {
   const db = await ownerDb();
@@ -113,18 +112,19 @@ export async function loadCourse(): Promise<CourseData | null> {
   };
 
   // Projection du mois : soirées restantes, celle de ce soir comprise.
-  const nightsRes = await supabase.from("nights").select("date").gte("date", today).lte("date", monthEnd(today))
+  const nightsRes = await supabase.from("nights").select("date").gte("date", monthStart(today)).lte("date", monthEnd(today))
     .eq("is_phantom", false).gt("n_eligible_games", 0);
-  const nightsLeft = (nightsRes.data ?? []).length;
+  const monthNights = ((nightsRes.data ?? []) as { date: string }[]).map((n) => n.date);
+  const nightsPlayed = monthNights.filter((d) => d < today).length;
+  const nightsLeft = monthNights.length - nightsPlayed;
   const monthBase = board(MONTHS[Number(today.slice(5, 7)) - 1],
     (m) => latest.get(m.tt_id)?.month_total ?? 0, (m) => latest.get(m.tt_id)?.best_picks ?? 0);
   const month = {
     label: monthBase.label,
     rows: monthBase.rows.map((r): MonthRow => {
-      const recent = picks.filter((p) => p.tt_id === r.ttId && p.score != null).slice(-14).map(counted);
       const x = x2.get(r.ttId);
       return { ...r, x2: x?.status ?? null, x2Declared: x?.source === "declared",
-               projection: monthProjection(r.total, recent, nightsLeft, x?.status === "unused") };
+               projection: monthProjection(r.total, nightsPlayed, nightsLeft, x?.status === "unused") };
     }),
   };
 
