@@ -66,6 +66,11 @@ class SupabaseRepo:
                          .select("player_id,game_id,date,season,team,minutes,ttfl_score,is_home")
                          .in_("season", seasons).order("id"))
 
+    def game_logs_between(self, start: date, end: date, player_ids: set[int]) -> list[dict]:
+        return self._all(lambda: self.c.table("game_logs").select("player_id,game_id,date")
+                         .in_("player_id", sorted(player_ids))
+                         .gte("date", start.isoformat()).lte("date", end.isoformat()).order("id"))
+
     def load_series(self, season: str) -> list[dict]:
         return self._all(lambda: self.c.table("series").select("*").eq("season", season).order("id"))
 

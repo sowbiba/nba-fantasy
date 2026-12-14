@@ -26,10 +26,18 @@ run() {
   esac
 }
 
-# Attend au plus 15 min le job précédent ; au-delà, on passe son tour.
+# Attend au plus 15 min le job précédent ; au-delà, on passe son tour. Le
+# relevé du groupe n'a qu'un passage par nuit et par matin : il attend 45 min
+# et un tour passé est signalé comme un échec.
 exec 9>/tmp/ttfl-sync.lock
-if ! flock -w 900 9; then
+wait_s=900
+case "$job" in group|groupcheck) wait_s=2700 ;; esac
+if ! flock -w "$wait_s" 9; then
   echo "$(date '+%F %T') TTFL $job : verrou occupé, tour passé" >> "$LOG"
+  case "$job" in group|groupcheck)
+    echo "$(date '+%F %T') TTFL $job : tour passé (verrou occupé)" >> "$HOME/ttfl-sync-failures.log"
+    DISPLAY=:0 notify-send -u critical "TTFL $job : tour passé" "verrou occupé plus de 45 min, voir $LOG" 2>/dev/null ;;
+  esac
   exit 0
 fi
 if ! run >> "$LOG" 2>&1; then

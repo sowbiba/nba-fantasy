@@ -3,7 +3,7 @@
 import { liveNightRanking, type NightPick } from "@/lib/live-night";
 import { useLiveBoxes } from "@/components/useLiveBoxes";
 
-const STATE_LABEL = { pre: "à venir", in: "live", post: "fini", none: "pas de match" } as const;
+const STATE_LABEL = { pre: "à venir", in: "live", post: "fini", none: "pas de match", loading: "chargement…" } as const;
 
 export default function LiveNight({ picks }: { picks: NightPick[] }) {
   const boxes = useLiveBoxes(picks.map((p) => p.gameId).filter((g): g is string => !!g));

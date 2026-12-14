@@ -96,7 +96,7 @@ def parse_deck_numbers(text: str) -> list[int]:
     return [int(m.group(1)) for l in _lines(text) if (m := _DECK_TAB.match(l))]
 
 
-_ROW = re.compile(r"^(\d{2})-(\d{2})-(\d{4}) (.+)$")
+_ROW = re.compile(r"^(\d{2})-(\d{2})-(\d{4})\s+(.+)$")
 _SCORE_TOKEN = re.compile(r"^-?\d+$")
 
 

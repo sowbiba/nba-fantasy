@@ -98,6 +98,10 @@ class FakeRepo:
     def load_game_logs(self, seasons):
         return [l for l in self.logs.values() if l.get("season") in seasons]
 
+    def game_logs_between(self, start, end, player_ids):
+        return [l for l in self.logs.values()
+                if l["player_id"] in player_ids and str(start) <= str(l["date"])[:10] <= str(end)]
+
     def load_series(self, season):
         return [s for s in self.series if s.get("season") == season]
 

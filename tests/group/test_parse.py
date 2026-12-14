@@ -100,3 +100,8 @@ def test_onglet_deck_lu_comme_le_mois():
     assert prev["LeMaritime"] == (223, 1) and prev["Obskurt"] == (136, 0) and len(prev) == 6
     cur = parse_team_month(_txt("team_deck_current.txt"))
     assert cur["sowbiba"] == (0, 0) and len(cur) == 6
+
+
+def test_fiche_tabulations_et_espaces_multiples():
+    text = "Date Joueur TTFL x2\n13-12-2026\tDarius Acuff Jr.\t54\n12-12-2026  Anthony Davis  29\n"
+    assert [p.player_name for p in parse_member_fiche(text)] == ["Darius Acuff Jr.", "Anthony Davis"]
