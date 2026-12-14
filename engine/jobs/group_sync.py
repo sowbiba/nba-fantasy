@@ -18,6 +18,7 @@ from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from engine.group.parse import (
+    FichePick,
     MemberRow,
     SessionExpired,
     assert_team_page,
@@ -62,18 +63,30 @@ def _game_for(games_by_date: dict[str, list[dict]], d: date, team: str | None) -
     return None
 
 
+def night_of(now_paris: datetime) -> date:
+    """Soirée (date US) relevée : picks révélés à minuit Paris, notés le matin."""
+    return (now_paris - timedelta(hours=12)).date()
+
+
 def _pick_rows(member: MemberRow, fiche_text: str, players: list[dict],
                games_by_date: dict[str, list[dict]], now_paris: datetime, warnings: list[str]):
     """(lignes avec is_x2, lignes sans is_x2 connu) pour un membre."""
     picks = parse_member_fiche(fiche_text)
+    if not picks or picks[0].player_name != member.last_pick_name:
+        # Fiche vide ou en retard sur la page Général : le pick révélé vient de
+        # la page Général, daté de la soirée relevée.
+        warnings.append(f"{member.pseudo} : fiche sans le dernier pick ({member.last_pick_name}), "
+                        "pris sur la page équipe")
+        picks = [FichePick(night_of(now_paris), member.last_pick_name, None, None)] + picks
     with_x2, without_x2 = [], []
     for i, fp in enumerate(picks):
-        latest = i == 0 and fp.player_name == member.last_pick_name
+        latest = i == 0
         score, x2 = fp.score, fp.is_x2
         if latest:
             if score is None:
-                not_scored_yet = member.last_pick_score == 0 and now_paris.hour < SCORED_FROM_HOUR
-                score = None if not_scored_yet else member.last_pick_score
+                score = member.last_pick_score
+            if score == 0 and now_paris.hour < SCORED_FROM_HOUR:
+                score = None  # « 0 » affiché avant que la soirée soit notée
             x2 = member.last_pick_x2 or bool(x2)
         pid = match_injury_to_player(fp.player_name, players)
         if pid is None:
@@ -97,8 +110,11 @@ def run(repo, pages: TTPages, now: datetime, expected: set[str] = MEMBERS, check
     members = parse_team_general(text, links)
     if {m.pseudo for m in members} != expected:
         raise SessionExpired("classement incomplet sur la page équipe")
-    month_text, _ = pages.team("month")
-    month = parse_team_month(month_text)
+    try:
+        month = parse_team_month(pages.team("month")[0])
+    except Exception as exc:  # onglet du mois absent (1er du mois, page modifiée)
+        month = {}
+        res.warnings.append(f"onglet du mois illisible : {type(exc).__name__}")
     fiches = {m.tt_id: pages.fiche(m.tt_id) for m in members}  # tout lire avant d'écrire
 
     players = repo.load_players()
@@ -110,6 +126,7 @@ def run(repo, pages: TTPages, now: datetime, expected: set[str] = MEMBERS, check
 
     repo.upsert_group_members([{"tt_id": m.tt_id, "pseudo": m.pseudo, "is_me": m.pseudo == ME} for m in members])
     nights: set[date] = set()
+    night = night_of(now_paris)
     for m in members:
         with_x2, without_x2 = _pick_rows(m, fiches[m.tt_id], players, games_by_date, now_paris, res.warnings)
         for rows in (with_x2, without_x2):
@@ -118,9 +135,11 @@ def run(repo, pages: TTPages, now: datetime, expected: set[str] = MEMBERS, check
         res.picks += len(with_x2) + len(without_x2)
         nights |= {date.fromisoformat(r["date"]) for r in with_x2 + without_x2}
 
-        if check:
+        played_last_night = any(r["date"] == night.isoformat() for r in with_x2 + without_x2)
+        if check and played_last_night:
             prev = repo.last_group_snapshot(m.tt_id, before=now - timedelta(hours=12))
-            if prev and m.last_pick_score and not check_x2(prev["season_total"], m.season_total,
+            fresh = prev and datetime.fromisoformat(str(prev["taken_at"])) > now - timedelta(hours=36)
+            if fresh and m.last_pick_score and not check_x2(prev["season_total"], m.season_total,
                                                           m.last_pick_score, m.last_pick_x2):
                 res.warnings.append(
                     f"{m.pseudo} : total {prev['season_total']} → {m.season_total} incohérent avec "
@@ -152,8 +171,8 @@ def _update_month_x2(repo, members: list[MemberRow], ms: date) -> list[str]:
         dates = [date.fromisoformat(str(p["date"])[:10]) for p in picks if p["tt_id"] == m.tt_id and p.get("is_x2")]
         status, source, w = month_x2_status(declared, dates)
         warnings += [f"{m.pseudo} : {x}" for x in w]
-        if declared and source == "read" and declared != "probable" and declared != status:
-            warnings.append(f"{m.pseudo} : x2 déclaré « {declared} », relevé « {status} »")
+        if declared in ("used", "probable") and source == "read":
+            warnings.append(f"{m.pseudo} : x2 déclaré « {declared} » puis un x2 relevé : deuxième x2 du mois ?")
         rows.append({"tt_id": m.tt_id, "month": ms.isoformat(), "status": status, "source": source})
     repo.upsert_group_x2_month(rows)
     return warnings
@@ -191,19 +210,20 @@ class PlaywrightPages:
     def team(self, tab: str) -> tuple[str, dict[str, int]]:
         self._page.goto(TEAM_URL)
         if tab == "month":
-            self._page.get_by_role("button", name=self._month_label, exact=True).click()
+            self._page.get_by_text(self._month_label, exact=True).first.click(timeout=10_000)
             self._page.wait_for_timeout(1500)
+        text = self._main_text()  # attend la page complète avant de lire les liens
         links = self._page.eval_on_selector_all(
             "a[href*='ttpl=']", "els => els.map(e => [e.innerText.trim(), e.getAttribute('href')])")
         out = {}
         for label, href in links:
             if label and "ttpl=" in href:
                 out.setdefault(label, int(href.split("ttpl=")[1].split("&")[0]))
-        return self._main_text(), out
+        return text, out
 
     def fiche(self, tt_id: int) -> str:
         self._page.goto(FICHE_URL.format(tt_id))
-        btn = self._page.get_by_role("button", name="Decks joués")
+        btn = self._page.get_by_text("Decks joués", exact=True)
         if btn.count():
             btn.first.click()
             self._page.wait_for_timeout(800)
@@ -243,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
     log_id = repo.start_log("group_sync")
     pages = None
     try:
-        pages = PlaywrightPages()
+        pages = PlaywrightPages(month_label=MONTHS_FR[night_of(now.astimezone(PARIS)).month - 1])
         res = run(repo, pages, now, check=args.check)
     except SessionExpired as exc:
         repo.finish_log(log_id, status="error",

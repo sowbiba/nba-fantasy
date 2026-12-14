@@ -29,6 +29,9 @@ GAMES = [
 FICHE = (FIX / "member_fiche.txt").read_text().replace("48×2=96", "48")
 
 
+LAST = {2: "Zion Williamson\n31", 3: "Alperen Sengun\n35", 4: "Cooper Flagg\n0", 6: "Alperen Sengun\n35"}
+
+
 class FakePages:
     def __init__(self, general=None, fiche=None):
         self.general = general if general is not None else (FIX / "team_general.txt").read_text()
@@ -40,6 +43,9 @@ class FakePages:
         return self.general, LINKS
 
     def fiche(self, tt_id):
+        # Fiche par défaut cohérente avec le dernier pick de chaque membre sur la page Général.
+        if self.fiche_text is FICHE and tt_id in LAST:
+            return FICHE.replace("Darius Acuff Jr.\n54", LAST[tt_id], 1)
         return self.fiche_text
 
 
@@ -127,6 +133,61 @@ def test_controle_x2_au_releve_du_matin():
     res = run(repo, FakePages(general=ok), datetime(2026, 12, 14, 8, 0, tzinfo=UTC), EXPECTED, check=True)
     assert not any("LeMaritime" in w for w in res.warnings)
     # Total +108 alors que la page dit 54 sans x2 : avertissement.
-    bad = general.replace("1 997 pts", "2 159 pts")
-    res = run(repo, FakePages(general=bad), datetime(2026, 12, 15, 8, 0, tzinfo=UTC), EXPECTED, check=True)
+    repo = _repo()
+    run(repo, FakePages(), datetime(2026, 12, 13, 8, 0, tzinfo=UTC), EXPECTED)
+    bad = general.replace("1 997 pts", "2 105 pts")
+    res = run(repo, FakePages(general=bad), datetime(2026, 12, 14, 8, 0, tzinfo=UTC), EXPECTED, check=True)
     assert any("LeMaritime" in w and "incohérent" in w for w in res.warnings)
+
+
+# --- corrections de la revue finale ----------------------------------------
+MIDNIGHT = datetime(2026, 12, 13, 23, 10, tzinfo=UTC)  # 00h10 Paris le 14/12
+
+
+def test_x2_releve_apres_declaration_utilise_avertit():
+    repo = _repo()
+    run(repo, FakePages(), NOW, EXPECTED)
+    declare_x2(repo, date(2026, 12, 1), {"LeMaritime": "used"})
+    general = (FIX / "team_general.txt").read_text().replace("Darius Acuff Jr. (54 pts)", "Darius Acuff Jr. (54*2)")
+    res = run(repo, FakePages(general=general), NOW, EXPECTED)
+    assert any("LeMaritime" in w and "deuxième x2" in w for w in res.warnings)
+
+
+def test_zero_de_la_fiche_avant_7h_non_note():
+    repo = _repo()
+    fiche = FICHE.replace("Darius Acuff Jr.\n54", "Darius Acuff Jr.\n0")
+    general = (FIX / "team_general.txt").read_text().replace("Darius Acuff Jr. (54 pts)\n+221", "Darius Acuff Jr. (0 pts)\n+221")
+    run(repo, FakePages(general=general, fiche=fiche), MIDNIGHT, EXPECTED)
+    assert repo.group_picks[(33692, "2026-12-13")]["score"] is None
+
+
+def test_fiche_en_retard_cree_le_pick_depuis_la_page_generale():
+    repo = _repo()
+    fiche = FICHE.replace("13-12-2026\nDarius Acuff Jr.\n54\n", "")
+    general = (FIX / "team_general.txt").read_text().replace("Darius Acuff Jr. (54 pts)\n+221", "Darius Acuff Jr. (0*2)\n+221")
+    res = run(repo, FakePages(general=general, fiche=fiche), MIDNIGHT, EXPECTED)
+    p = repo.group_picks[(33692, "2026-12-13")]
+    assert (p["player_name_tt"], p["is_x2"], p["score"]) == ("Darius Acuff Jr.", True, None)
+    assert any("LeMaritime" in w and "fiche" in w for w in res.warnings)
+
+
+def test_pas_de_controle_x2_sans_soiree_hier():
+    repo = _repo()
+    run(repo, FakePages(), datetime(2026, 12, 14, 8, 0, tzinfo=UTC), EXPECTED)
+    # 25/12-like : pas de nouvelle soirée, totaux inchangés, dernier pick = le 13/12.
+    res = run(repo, FakePages(), datetime(2026, 12, 15, 8, 0, tzinfo=UTC), EXPECTED, check=True)
+    assert not any("incohérent" in w for w in res.warnings)
+
+
+class NoMonthPages(FakePages):
+    def team(self, tab):
+        if tab == "month":
+            raise TimeoutError("onglet du mois introuvable")
+        return super().team(tab)
+
+
+def test_onglet_du_mois_absent_avertit_et_continue():
+    repo = _repo()
+    res = run(repo, NoMonthPages(), NOW, EXPECTED)
+    assert len(repo.group_snapshots) == 6 and repo.group_snapshots[0]["month_total"] is None
+    assert any("mois" in w for w in res.warnings)
