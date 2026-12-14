@@ -224,6 +224,7 @@ GROUP_PICKS_ALLOWED = {"tt_id", "date", "player_id", "player_name_tt", "game_id"
 GROUP_PICKS_NOT_NULL = {"tt_id", "date", "player_name_tt"}
 GROUP_SNAPSHOTS_ALLOWED = {"tt_id", "taken_at", "season_total", "month_total", "best_picks", "national_rank"}
 GROUP_X2_ALLOWED = {"tt_id", "month", "status", "source", "updated_at"}
+GROUP_DECK_ALLOWED = {"tt_id", "season", "deck_no", "total", "best_picks", "updated_at"}
 
 
 class FakeGroupRepo(FakeRepo):
@@ -233,6 +234,7 @@ class FakeGroupRepo(FakeRepo):
         self.group_picks = {}
         self.group_snapshots = []
         self.group_x2 = {}
+        self.group_deck_totals = {}
 
     def upsert_group_members(self, rows):
         _validate(rows, GROUP_MEMBERS_ALLOWED, GROUP_MEMBERS_ALLOWED, "group_members")
@@ -261,6 +263,11 @@ class FakeGroupRepo(FakeRepo):
         _validate(rows, GROUP_X2_ALLOWED, {"tt_id", "month", "status", "source"}, "group_x2_month")
         for r in rows:
             self.group_x2[(r["tt_id"], str(r["month"]))] = dict(r)
+
+    def upsert_group_deck_totals(self, rows):
+        _validate(rows, GROUP_DECK_ALLOWED, {"tt_id", "season", "deck_no", "total"}, "group_deck_totals")
+        for r in rows:
+            self.group_deck_totals[(r["tt_id"], r["season"], r["deck_no"])] = dict(r)
 
     def group_picks_between(self, start, end):
         return [p for (tt, d), p in self.group_picks.items() if str(start) <= d <= str(end)]

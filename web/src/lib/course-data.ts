@@ -1,32 +1,52 @@
 import "server-only";
 import { supabase } from "@/lib/supabase/public";
 import { ownerDb } from "@/lib/viewer";
-import { addDays, deckDate } from "@/lib/date";
-import { blockedFor, monthProjection, standings, type Standing } from "@/lib/course";
+import { addDays, deckDate, seasonForDate } from "@/lib/date";
+import {
+  COOLDOWN_DAYS, STAR_COUNT, STAR_MIN_GAMES, monthProjection, standings, starStatus,
+  type BurnedStar, type Standing, type Star,
+} from "@/lib/course";
 
-// Lectures de la page /course : tables privées du groupe (038) via ownerDb()
-// uniquement ; joueurs, soirées et matchs (publics) via le client public.
+// Lectures de la page /course : tables privées du groupe (038, 039) et mes
+// picks via ownerDb() uniquement ; joueurs, soirées et matchs (publics) via
+// le client public.
 
 type Member = { tt_id: number; pseudo: string; is_me: boolean };
 type Snapshot = { tt_id: number; taken_at: string; season_total: number; month_total: number | null; best_picks: number | null };
 type GroupPick = { tt_id: number; date: string; player_id: number | null; player_name_tt: string; game_id: string | null; score: number | null; is_x2: boolean };
-type X2 = { tt_id: number; status: "used" | "probable" | "unused"; source: "declared" | "read" };
+type X2Status = "used" | "probable" | "unused";
+type X2 = { tt_id: number; status: X2Status; source: "declared" | "read" };
+type DeckTotal = { tt_id: number; deck_no: number; total: number; best_picks: number | null };
 
-export type MonthRow = Standing & { bestPicks: number; x2: X2 | null; projection: number };
+export type LastPick = { name: string; score: number | null; isX2: boolean; date: string };
+export type Row = Standing & { bestPicks: number; lastPick: LastPick | null };
+export type MonthRow = Row & { x2: X2Status | null; x2Declared: boolean; projection: number };
+export type Board = { label: string; rows: Row[] };
+export type MemberCard = {
+  ttId: number; pseudo: string; isMe: boolean;
+  x2: X2Status | null; x2Declared: boolean;
+  available: (Star & { playsTonight: boolean })[];
+  burned: BurnedStar[];
+  historyFrom: string | null; // premier pick relevé (historique partiel avant)
+};
 export type NightPickRow = { ttId: number; pseudo: string; isMe: boolean; playerId: number | null; playerName: string;
   gameId: string | null; score: number | null; isX2: boolean; seasonTotal: number; monthTotal: number };
-export type BlockedRow = { night: string; playerId: number; playerName: string; mine: boolean; blockedPseudos: string[] };
 
 export type CourseData = {
-  season: Standing[];
-  month: MonthRow[];
+  general: Board;
+  deckCurrent: Board | null;
+  deckPrevious: Board | null;
+  month: { label: string; rows: MonthRow[] };
+  cards: MemberCard[];
+  night: string;
   lastNight: string | null;
   lastNightPicks: NightPickRow[];
-  blocked: BlockedRow[];
   curves: { pseudo: string; isMe: boolean; points: { t: string; total: number }[] }[];
   takenAt: string | null;
 };
 
+const MONTHS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août",
+  "Septembre", "Octobre", "Novembre", "Décembre"];
 const monthStart = (iso: string) => `${iso.slice(0, 8)}01`;
 const monthEnd = (iso: string) => {
   const [y, m] = iso.split("-").map(Number);
@@ -38,34 +58,85 @@ export async function loadCourse(): Promise<CourseData | null> {
   const db = await ownerDb();
   if (!db) return null;
   const today = deckDate();
-  const [membersRes, snapsRes, picksRes, x2Res] = await Promise.all([
+  const season = seasonForDate(today);
+  const [membersRes, snapsRes, picksRes, x2Res, decksRes, myPicksRes] = await Promise.all([
     db.from("group_members").select("*"),
     db.from("group_snapshots").select("tt_id, taken_at, season_total, month_total, best_picks")
       .gte("taken_at", `${addDays(today, -200)}T00:00:00Z`).order("taken_at").limit(5000),
     db.from("group_picks").select("*").gte("date", addDays(today, -45)).order("date"),
     db.from("group_x2_month").select("tt_id, status, source").eq("month", monthStart(today)),
+    db.from("group_deck_totals").select("tt_id, deck_no, total, best_picks").eq("season", season),
+    db.from("picks").select("date, player_id").eq("season", season)
+      .gt("date", addDays(today, -COOLDOWN_DAYS)).lt("date", addDays(today, COOLDOWN_DAYS)),
   ]);
   const members = (membersRes.data ?? []) as Member[];
   if (!members.length) return null;
   const snaps = (snapsRes.data ?? []) as Snapshot[];
   const picks = (picksRes.data ?? []) as GroupPick[];
   const x2 = new Map(((x2Res.data ?? []) as X2[]).map((r) => [r.tt_id, r]));
+  // Table 039 absente (migration pas encore appliquée) : pas d'onglets Deck, la page reste lisible.
+  const deckTotals = (decksRes.data ?? []) as DeckTotal[];
+  const myPicks = ((myPicksRes.data ?? []) as { date: string; player_id: number }[])
+    .map((p) => ({ playerId: p.player_id, date: p.date }));
 
   const latest = new Map<number, Snapshot>();
   for (const s of snaps) latest.set(s.tt_id, s);
   const byId = new Map(members.map((m) => [m.tt_id, m]));
-  const totalsOf = (key: "season_total" | "month_total") =>
-    members.map((m) => ({ ttId: m.tt_id, pseudo: m.pseudo, isMe: m.is_me, total: latest.get(m.tt_id)?.[key] ?? 0 }));
 
-  const nightsRes = await supabase.from("nights").select("date").gt("date", today).lte("date", monthEnd(today))
+  const lastPick = new Map<number, LastPick>();
+  for (const p of picks) {
+    if (p.date <= today) lastPick.set(p.tt_id, { name: p.player_name_tt, score: p.score, isX2: p.is_x2, date: p.date });
+  }
+
+  const board = (label: string, total: (m: Member) => number, bp: (m: Member) => number): Board => ({
+    label,
+    rows: standings(members.map((m) => ({ ttId: m.tt_id, pseudo: m.pseudo, isMe: m.is_me, total: total(m) })))
+      .map((s) => ({ ...s, bestPicks: bp(byId.get(s.ttId)!), lastPick: lastPick.get(s.ttId) ?? null })),
+  });
+
+  const general = board("Général", (m) => latest.get(m.tt_id)?.season_total ?? 0, () => 0);
+
+  const deckNos = [...new Set(deckTotals.map((d) => d.deck_no))].sort((a, b) => b - a);
+  const deckBoard = (no: number | undefined) => {
+    if (no == null) return null;
+    const rows = new Map(deckTotals.filter((d) => d.deck_no === no).map((d) => [d.tt_id, d]));
+    return board(`Deck ${no}`, (m) => rows.get(m.tt_id)?.total ?? 0, (m) => rows.get(m.tt_id)?.best_picks ?? 0);
+  };
+
+  // Projection du mois : soirées restantes, celle de ce soir comprise.
+  const nightsRes = await supabase.from("nights").select("date").gte("date", today).lte("date", monthEnd(today))
     .eq("is_phantom", false).gt("n_eligible_games", 0);
   const nightsLeft = (nightsRes.data ?? []).length;
+  const monthBase = board(MONTHS[Number(today.slice(5, 7)) - 1],
+    (m) => latest.get(m.tt_id)?.month_total ?? 0, (m) => latest.get(m.tt_id)?.best_picks ?? 0);
+  const month = {
+    label: monthBase.label,
+    rows: monthBase.rows.map((r): MonthRow => {
+      const recent = picks.filter((p) => p.tt_id === r.ttId && p.score != null).slice(-14).map(counted);
+      const x = x2.get(r.ttId);
+      return { ...r, x2: x?.status ?? null, x2Declared: x?.source === "declared",
+               projection: monthProjection(r.total, recent, nightsLeft, x?.status === "unused") };
+    }),
+  };
 
-  const month: MonthRow[] = standings(totalsOf("month_total")).map((s) => {
-    const mine = picks.filter((p) => p.tt_id === s.ttId && p.score != null).slice(-14).map(counted);
-    const x = x2.get(s.ttId) ?? null;
-    return { ...s, bestPicks: latest.get(s.ttId)?.best_picks ?? 0, x2: x,
-             projection: monthProjection(s.total, mine, nightsLeft, x?.status === "unused") };
+  // Stars : top 30 des moyennes TTFL de la saison (20 matchs minimum).
+  const [starsRes, gamesRes] = await Promise.all([
+    supabase.from("player_ttfl_season").select("player_id, name, team, avg_ttfl")
+      .eq("season", season).eq("game_type", "regular").gte("games", STAR_MIN_GAMES)
+      .order("avg_ttfl", { ascending: false }).limit(STAR_COUNT),
+    supabase.from("games").select("home_team, away_team").eq("date", today),
+  ]);
+  const stars: Star[] = ((starsRes.data ?? []) as { player_id: number; name: string; team: string; avg_ttfl: number }[])
+    .map((s) => ({ playerId: s.player_id, name: s.name, team: s.team, avg: Number(s.avg_ttfl) }));
+  const teamsTonight = new Set(((gamesRes.data ?? []) as { home_team: string; away_team: string }[])
+    .flatMap((g) => [g.home_team, g.away_team]));
+
+  const cards: MemberCard[] = month.rows.map((r) => {
+    const own = picks.filter((p) => p.tt_id === r.ttId).map((p) => ({ playerId: p.player_id, date: p.date }));
+    // Mes picks : table de l'app (historique complet, réservations comprises).
+    const { available, burned } = starStatus(stars, r.isMe ? [...myPicks, ...own] : own, today, teamsTonight);
+    return { ttId: r.ttId, pseudo: r.pseudo, isMe: r.isMe, x2: r.x2, x2Declared: r.x2Declared, available, burned,
+             historyFrom: r.isMe ? null : (own[0]?.date ?? null) };
   });
 
   const lastNight = picks.length ? picks[picks.length - 1].date : null;
@@ -76,34 +147,10 @@ export async function loadCourse(): Promise<CourseData | null> {
              seasonTotal: latest.get(p.tt_id)?.season_total ?? 0, monthTotal: latest.get(p.tt_id)?.month_total ?? 0 };
   });
 
-  // Qui a grillé qui : joueurs de mon plan (7 soirées) et top 10 du soir.
-  const [planRes, recoRes] = await Promise.all([
-    db.from("plan_latest").select("night, player_id").gte("night", today).lte("night", addDays(today, 7)),
-    db.from("recommendations").select("date, player_id").eq("date", today).lte("rank", 10),
-  ]);
-  const candidates = [
-    ...((planRes.data ?? []) as { night: string; player_id: number }[]).map((r) => ({ night: r.night, playerId: r.player_id, mine: true })),
-    ...((recoRes.data ?? []) as { date: string; player_id: number }[]).map((r) => ({ night: r.date, playerId: r.player_id, mine: false })),
-  ];
-  const ids = [...new Set(candidates.map((c) => c.playerId))];
-  const namesRes = ids.length ? await supabase.from("players").select("id, name").in("id", ids) : { data: [] };
-  const names = new Map(((namesRes.data ?? []) as { id: number; name: string }[]).map((p) => [p.id, p.name]));
-  const others = picks.filter((p) => !byId.get(p.tt_id)?.is_me)
-    .map((p) => ({ ttId: p.tt_id, playerId: p.player_id, date: p.date }));
-  const seen = new Set<string>();
-  const blocked: BlockedRow[] = candidates
-    .filter((c) => !seen.has(`${c.night}|${c.playerId}`) && seen.add(`${c.night}|${c.playerId}`))
-    .map((c) => {
-      const b = blockedFor(others, c.night);
-      const pseudos = members.filter((m) => b.get(m.tt_id)?.has(c.playerId)).map((m) => m.pseudo);
-      return { night: c.night, playerId: c.playerId, playerName: names.get(c.playerId) ?? `#${c.playerId}`,
-               mine: c.mine, blockedPseudos: pseudos };
-    })
-    .sort((a, b) => a.night.localeCompare(b.night) || Number(b.mine) - Number(a.mine));
-
   const curves = members.map((m) => ({ pseudo: m.pseudo, isMe: m.is_me,
     points: snaps.filter((s) => s.tt_id === m.tt_id).map((s) => ({ t: s.taken_at, total: s.season_total })) }));
 
-  return { season: standings(totalsOf("season_total")), month, lastNight, lastNightPicks, blocked, curves,
+  return { general, deckCurrent: deckBoard(deckNos[0]), deckPrevious: deckBoard(deckNos[1]), month, cards,
+           night: today, lastNight, lastNightPicks, curves,
            takenAt: snaps.length ? snaps[snaps.length - 1].taken_at : null };
 }

@@ -73,7 +73,8 @@ def parse_team_general(text: str, links: dict[str, int]) -> list[MemberRow]:
 
 
 def parse_team_month(text: str) -> dict[str, tuple[int, int]]:
-    """Onglet du mois : « rang / pseudo / total [/ BP xN] » → (total, Best Picks)."""
+    """Onglet du mois ou d'un deck (même format) : « rang / pseudo / total [/ BP xN] »
+    → (total, Best Picks)."""
     lines = _lines(text)
     out: dict[str, tuple[int, int]] = {}
     for i in range(len(lines) - 2):
@@ -84,6 +85,15 @@ def parse_team_month(text: str) -> dict[str, tuple[int, int]]:
         bp = _BP.match(lines[i + 3]) if i + 3 < len(lines) else None
         out[pseudo] = (_int(t.group(1)), int(bp.group(1)) if bp else 0)
     return out
+
+
+_DECK_TAB = re.compile(r"^Deck (\d+)$")
+
+
+def parse_deck_numbers(text: str) -> list[int]:
+    """Numéros des onglets « Deck N » de la page équipe, dans l'ordre affiché
+    (deck en cours puis précédent, relevé le 14/12/2026)."""
+    return [int(m.group(1)) for l in _lines(text) if (m := _DECK_TAB.match(l))]
 
 
 _ROW = re.compile(r"^(\d{2})-(\d{2})-(\d{4}) (.+)$")
