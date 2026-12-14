@@ -6,6 +6,8 @@
 #   morning : stats de la nuit (sans matchups) puis recos/plan/scores     — 7h30 et 9h00
 #   retry   : stats des matchs encore incomplets                          — 9h30 → 12h00
 #   daily   : blessures ESPN, scores, recos, plan                         — journée et soirée
+#   group   : relevé de l'équipe TrashTalk (picks révélés à minuit)       — 00h10
+#   groupcheck : relevé + contrôle du x2 (scores de la nuit)              — 9h05
 set -u
 cd "$(dirname "$0")/.." || exit 1
 PY=./venv/bin/python
@@ -18,7 +20,9 @@ run() {
     morning) $PY -m engine.jobs.local_nightly --no-matchups && $PY -m engine.jobs.daily_sync ;;
     retry)   $PY -m engine.jobs.local_nightly --retry-incomplete ;;
     daily)   $PY -m engine.jobs.daily_sync ;;
-    *) echo "usage : $0 nightly|morning|retry|daily" >&2; return 2 ;;
+    group)   $PY -m engine.jobs.group_sync ;;
+    groupcheck) $PY -m engine.jobs.group_sync --check ;;
+    *) echo "usage : $0 nightly|morning|retry|daily|group|groupcheck" >&2; return 2 ;;
   esac
 }
 

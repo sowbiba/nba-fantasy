@@ -215,3 +215,55 @@ class FakeStatsSource:
     def schedule_stats(self, season, start, end):
         self.schedule_calls.append((season, start, end))
         return [g for g in self._schedule if start.isoformat() <= g["date"] <= end.isoformat()]
+
+
+# --- course du groupe (migration 038) -------------------------------------
+GROUP_MEMBERS_ALLOWED = {"tt_id", "pseudo", "is_me"}
+GROUP_PICKS_ALLOWED = {"tt_id", "date", "player_id", "player_name_tt", "game_id", "score", "is_x2",
+                       "seen_at", "updated_at"}
+GROUP_PICKS_NOT_NULL = {"tt_id", "date", "player_name_tt"}
+GROUP_SNAPSHOTS_ALLOWED = {"tt_id", "taken_at", "season_total", "month_total", "best_picks", "national_rank"}
+GROUP_X2_ALLOWED = {"tt_id", "month", "status", "source", "updated_at"}
+
+
+class FakeGroupRepo(FakeRepo):
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.group_members = {}
+        self.group_picks = {}
+        self.group_snapshots = []
+        self.group_x2 = {}
+
+    def upsert_group_members(self, rows):
+        _validate(rows, GROUP_MEMBERS_ALLOWED, GROUP_MEMBERS_ALLOWED, "group_members")
+        for r in rows:
+            self.group_members[r["tt_id"]] = dict(r)
+
+    def upsert_group_picks(self, rows):
+        _validate(rows, GROUP_PICKS_ALLOWED, GROUP_PICKS_NOT_NULL, "group_picks")
+        for r in rows:
+            key = (r["tt_id"], str(r["date"]))
+            merged = {"is_x2": False, **self.group_picks.get(key, {}), **r}
+            self.group_picks[key] = merged
+
+    def insert_group_snapshots(self, rows):
+        _validate(rows, GROUP_SNAPSHOTS_ALLOWED, {"tt_id", "taken_at", "season_total"}, "group_snapshots")
+        self.group_snapshots.extend(dict(r) for r in rows)
+
+    def last_group_snapshot(self, tt_id, before):
+        rows = [s for s in self.group_snapshots if s["tt_id"] == tt_id and str(s["taken_at"]) < before.isoformat()]
+        return max(rows, key=lambda s: str(s["taken_at"])) if rows else None
+
+    def group_x2_month(self, month):
+        return {k[0]: v for k, v in self.group_x2.items() if k[1] == str(month)}
+
+    def upsert_group_x2_month(self, rows):
+        _validate(rows, GROUP_X2_ALLOWED, {"tt_id", "month", "status", "source"}, "group_x2_month")
+        for r in rows:
+            self.group_x2[(r["tt_id"], str(r["month"]))] = dict(r)
+
+    def group_picks_between(self, start, end):
+        return [p for (tt, d), p in self.group_picks.items() if str(start) <= d <= str(end)]
+
+    def load_group_members(self):
+        return list(self.group_members.values())

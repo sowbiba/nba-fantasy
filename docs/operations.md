@@ -244,3 +244,13 @@ Chaque alerte n'est envoyée qu'une fois par changement (`reminders_sent`, clé 
 **Déclenchement** : `supabase/manual/reminders_cron.sql`, à exécuter une fois en prod après avoir créé le secret dans Vault (`select vault.create_secret('<valeur REMINDERS_SECRET>', 'reminders_secret');`). Il installe un job `pg_cron` (`ttfl-reminders`, toutes les 15 min) qui `POST` sur `https://ttfl-advisor.vercel.app/api/reminders` avec `Authorization: Bearer <secret Vault>`. La route (`web/src/app/api/reminders/route.ts`) répond `{ sent: n }`, `401` si le secret ne correspond pas, `500` si `REMINDERS_SECRET` ou `SUPABASE_SERVICE_KEY` est absente côté serveur — elle ne doit jamais planter, `pg_cron` l'appelle sans surveillance.
 
 **Test manuel** : se connecter (menu Picks → Connexion), aller sur `/rappels`, « Activer les rappels », puis « Envoyer une notification de test ». Sur iPhone, l'app doit d'abord être ajoutée à l'écran d'accueil (Web Push indisponible dans Safari hors PWA installée).
+
+## Relevé du groupe (course du groupe)
+
+`engine/jobs/group_sync.py` lit chaque nuit la page équipe TrashTalk (#MNTBRLLS) et la fiche des 6 membres, dans un **profil Chromium dédié** (`~/.ttfl-tt-profile`, Playwright), jamais le Chrome principal. Données écrites dans les tables privées de la migration 038 (clé service uniquement).
+
+- **Installation :** `./venv/bin/python -m pip install playwright && ./venv/bin/python -m playwright install chromium`.
+- **Connexion (une fois, et à chaque expiration de session) :** `./venv/bin/python -m engine.jobs.group_sync --login`. Une fenêtre s'ouvre : se connecter soi-même à TrashTalk, puis fermer la fenêtre.
+- **Créneaux** (`ops/crontab.ttfl`) : `group` à 00h10 (picks révélés à minuit, x2 lu sur « Joueur (0*2) ») ; `groupcheck` à 9h05 (scores de la nuit, contrôle du x2 par la variation des totaux).
+- **Déconnexion :** si la page équipe ne montre pas les 6 membres, le relevé n'écrit rien, `sync_log` passe en erreur « TrashTalk déconnecté » et la notification bureau part. Relancer `--login`.
+- **x2 déclarés à la main :** `./venv/bin/python -m engine.jobs.group_sync --declare-x2 2026-12 Flavablazer=used Tirouze=probable …` (un x2 relevé ensuite l'emporte).

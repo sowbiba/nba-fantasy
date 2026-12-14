@@ -159,3 +159,33 @@ class SupabaseRepo:
             "error_message": (error or "")[:500] or None,
             "api_calls": api_calls or {},
         }).eq("id", log_id).execute()
+
+    # --- course du groupe (migration 038) ----------------------------------
+    def load_group_members(self) -> list[dict]:
+        return self.c.table("group_members").select("*").execute().data or []
+
+    def upsert_group_members(self, rows: list[dict]) -> None:
+        self._upsert("group_members", rows, "tt_id")
+
+    def upsert_group_picks(self, rows: list[dict]) -> None:
+        self._upsert("group_picks", rows, "tt_id,date")
+
+    def insert_group_snapshots(self, rows: list[dict]) -> None:
+        if rows:
+            self.c.table("group_snapshots").insert(rows).execute()
+
+    def last_group_snapshot(self, tt_id: int, before: datetime) -> dict | None:
+        rows = (self.c.table("group_snapshots").select("*").eq("tt_id", tt_id)
+                .lt("taken_at", before.isoformat()).order("taken_at", desc=True).limit(1).execute().data)
+        return rows[0] if rows else None
+
+    def group_x2_month(self, month: date) -> dict[int, dict]:
+        rows = self.c.table("group_x2_month").select("*").eq("month", month.isoformat()).execute().data or []
+        return {r["tt_id"]: r for r in rows}
+
+    def upsert_group_x2_month(self, rows: list[dict]) -> None:
+        self._upsert("group_x2_month", rows, "tt_id,month")
+
+    def group_picks_between(self, start: date, end: date) -> list[dict]:
+        return self._all(lambda: self.c.table("group_picks").select("*")
+                         .gte("date", start.isoformat()).lte("date", end.isoformat()).order("date"))
