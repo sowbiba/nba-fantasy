@@ -1,7 +1,7 @@
 import "server-only";
 import { supabase } from "@/lib/supabase/public";
 import { ownerDb } from "@/lib/viewer";
-import { addDays, deckDate, seasonForDate } from "@/lib/date";
+import { addDays, deckDate, seasonForDate, weekStart } from "@/lib/date";
 import {
   COOLDOWN_DAYS, STAR_COUNT, STAR_MIN_GAMES, monthProjection, standings, starStatus,
   type BurnedStar, type Standing, type Star,
@@ -83,24 +83,33 @@ export async function loadCourse(): Promise<CourseData | null> {
   for (const s of snaps) latest.set(s.tt_id, s);
   const byId = new Map(members.map((m) => [m.tt_id, m]));
 
-  const lastPick = new Map<number, LastPick>();
-  for (const p of picks) {
-    if (p.date <= today) lastPick.set(p.tt_id, { name: p.player_name_tt, score: p.score, isX2: p.is_x2, date: p.date });
-  }
+  /** Dernier pick de chaque membre entre deux dates (un onglet de deck ne montre que sa semaine). */
+  const lastPicks = (from: string, to: string) => {
+    const out = new Map<number, LastPick>();
+    for (const p of picks) {
+      if (p.date >= from && p.date <= to) out.set(p.tt_id, { name: p.player_name_tt, score: p.score, isX2: p.is_x2, date: p.date });
+    }
+    return out;
+  };
+  const allTime = lastPicks("0000-00-00", today);
 
-  const board = (label: string, total: (m: Member) => number, bp: (m: Member) => number): Board => ({
+  const board = (label: string, total: (m: Member) => number, bp: (m: Member) => number,
+                 last: Map<number, LastPick> = allTime): Board => ({
     label,
     rows: standings(members.map((m) => ({ ttId: m.tt_id, pseudo: m.pseudo, isMe: m.is_me, total: total(m) })))
-      .map((s) => ({ ...s, bestPicks: bp(byId.get(s.ttId)!), lastPick: lastPick.get(s.ttId) ?? null })),
+      .map((s) => ({ ...s, bestPicks: bp(byId.get(s.ttId)!), lastPick: last.get(s.ttId) ?? null })),
   });
 
   const general = board("Général", (m) => latest.get(m.tt_id)?.season_total ?? 0, () => 0);
 
   const deckNos = [...new Set(deckTotals.map((d) => d.deck_no))].sort((a, b) => b - a);
-  const deckBoard = (no: number | undefined) => {
+  // Deck en cours = semaine (lundi → dimanche) de ce soir, deck précédent = la semaine d'avant.
+  const deckBoard = (no: number | undefined, weeksAgo: number) => {
     if (no == null) return null;
     const rows = new Map(deckTotals.filter((d) => d.deck_no === no).map((d) => [d.tt_id, d]));
-    return board(`Deck ${no}`, (m) => rows.get(m.tt_id)?.total ?? 0, (m) => rows.get(m.tt_id)?.best_picks ?? 0);
+    const monday = addDays(weekStart(today), -7 * weeksAgo);
+    return board(`Deck ${no}`, (m) => rows.get(m.tt_id)?.total ?? 0, (m) => rows.get(m.tt_id)?.best_picks ?? 0,
+                 lastPicks(monday, addDays(monday, 6) < today ? addDays(monday, 6) : today));
   };
 
   // Projection du mois : soirées restantes, celle de ce soir comprise.
@@ -150,7 +159,7 @@ export async function loadCourse(): Promise<CourseData | null> {
   const curves = members.map((m) => ({ pseudo: m.pseudo, isMe: m.is_me,
     points: snaps.filter((s) => s.tt_id === m.tt_id).map((s) => ({ t: s.taken_at, total: s.season_total })) }));
 
-  return { general, deckCurrent: deckBoard(deckNos[0]), deckPrevious: deckBoard(deckNos[1]), month, cards,
+  return { general, deckCurrent: deckBoard(deckNos[0], 0), deckPrevious: deckBoard(deckNos[1], 1), month, cards,
            night: today, lastNight, lastNightPicks, curves,
            takenAt: snaps.length ? snaps[snaps.length - 1].taken_at : null };
 }
