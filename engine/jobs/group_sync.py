@@ -214,7 +214,8 @@ def _update_month_x2(repo, members: list[MemberRow], ms: date, my_x2: list[date]
             dates = sorted(set(dates) | {d for d in my_x2 if _month_start(d) == ms})
         status, source, w = month_x2_status(declared, dates)
         warnings += [f"{m.pseudo} : {x}" for x in w]
-        if declared in ("used", "probable") and source == "read":
+        from_app = m.pseudo == ME and dates and set(dates) <= set(my_x2)  # le même x2, daté par l'app
+        if declared in ("used", "probable") and source == "read" and not from_app:
             warnings.append(f"{m.pseudo} : x2 déclaré « {declared} » puis un x2 relevé : deuxième x2 du mois ?")
         rows.append({"tt_id": m.tt_id, "month": ms.isoformat(), "status": status, "source": source})
     repo.upsert_group_x2_month(rows)

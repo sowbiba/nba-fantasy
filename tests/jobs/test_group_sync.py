@@ -239,3 +239,12 @@ def test_match_d_un_ancien_pick_apres_transfert():
     repo = FakeGroupRepo(players=players, games=games, logs=logs)
     run(repo, FakePages(), NOW, EXPECTED)
     assert repo.group_picks[(33692, "2026-12-12")]["game_id"] == "g12"
+
+
+def test_mon_x2_declare_puis_lu_dans_l_app_sans_fausse_alerte():
+    repo = FakeGroupRepo(players=PLAYERS, games=GAMES, picks=[
+        {"id": 1, "player_id": 12, "date": "2026-12-03", "season": "2026-27", "is_x2": True}])
+    run(repo, FakePages(), NOW, EXPECTED)
+    repo.group_x2[(3, "2026-12-01")] = {"tt_id": 3, "month": "2026-12-01", "status": "used", "source": "declared"}
+    res = run(repo, FakePages(), NOW, EXPECTED)
+    assert not any("deuxième x2" in w for w in res.warnings)
