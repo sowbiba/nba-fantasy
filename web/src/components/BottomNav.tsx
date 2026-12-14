@@ -92,6 +92,21 @@ const IconScore = (
   </svg>
 );
 
+const IconFlag = (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-[22px] h-[22px]"
+  >
+    <path d="M4 22V4" />
+    <path d="M4 4h13l-2 4 2 4H4" />
+  </svg>
+);
+
 const PUBLIC_TABS: Tab[] = [
   { href: "/", label: "Ce soir", icon: IconBall },
   { href: "/games", label: "Matchs", icon: IconScore },
@@ -103,12 +118,18 @@ const OWNER_TABS: Tab[] = [
   { href: "/deck", label: "Deck", icon: IconChart },
   { href: "/games", label: "Matchs", icon: IconScore },
   { href: "/picks", label: "Picks", icon: IconList },
+  { href: "/course", label: "Course", icon: IconFlag },
   { href: "/injuries", label: "Blessés", icon: IconMed },
 ];
 
+/** Onglets selon le mode : la Course du groupe n'existe qu'en mode connecté. */
+export function tabsFor(owner: boolean): Tab[] {
+  return owner ? OWNER_TABS : PUBLIC_TABS;
+}
+
 export default function BottomNav({ owner }: { owner: boolean }) {
   const pathname = usePathname();
-  const tabs = owner ? OWNER_TABS : PUBLIC_TABS;
+  const tabs = tabsFor(owner);
 
   return (
     <nav
