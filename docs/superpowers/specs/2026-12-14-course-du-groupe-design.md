@@ -30,7 +30,7 @@ Aujourd'hui, l'app ne connaît que les picks de l'utilisateur. Pour suivre la co
 
 **Anti-buts** (ce qui ferait échouer le projet même s'il tourne)
 - Données des autres membres visibles publiquement : l'app a un mode public, donc ces tables sont privées (clé service uniquement, comme la migration 028).
-- Un relevé qui enregistre des données fausses en silence : par exemple une page de connexion lue comme un classement vide, ou un x2 mal déduit.
+- Un relevé qui enregistre des données fausses en silence : par exemple une page de connexion lue comme un classement vide, ou un x2 mal lu.
 - Rouvrir les débats entre joueurs que l'utilisateur a arrêtés le 24/11 : le pick reste le n°1 du moteur.
 - Manipuler les identifiants ou les cookies du Chrome principal de l'utilisateur.
 
@@ -42,8 +42,8 @@ Aujourd'hui, l'app ne connaît que les picks de l'utilisateur. Pour suivre la co
   - **Fiche d'un membre** (`?tpl=halloffame&ttpl=<id>`) : les **5 derniers picks** (date, joueur), son meilleur pick avec le x2 (« 76×2=152 pts ») et son pire pick.
   - **Aucun historique complet** des picks d'un membre n'est visible.
 - **Révélation :** les picks de la soirée sont révélés à **00h00 heure de Paris**, quelle que soit l'heure de fermeture. Les scores sont mis à jour pendant la nuit et peuvent être corrigés plus tard (stat corrections NBA).
-- **Total TrashTalk = somme des scores des picks, x2 compris, rien d'autre.** Vérifié le 11 et le 14/12/2026 : le total de sowbiba sur TrashTalk (1 842, puis 1 941) est égal à la somme des picks de l'app, x2 compris. Un Best Pick ne rapporte aucun point. La déduction compare la variation du total au **`ttfl_score` de `game_logs`** (calculé par l'app), avec le score affiché par TrashTalk en recoupement.
-- **x2 :** TrashTalk n'affiche pas qui a utilisé son x2 du mois. On le **déduit** : variation du total entre deux relevés = 2 × score du pick. Comme les scores bougent pendant la nuit, la déduction se fait **au relevé du matin**, une fois les scores stabilisés, et se vérifie au relevé suivant.
+- **Total TrashTalk = somme des scores des picks, x2 compris, rien d'autre.** Vérifié le 11 et le 14/12/2026 : le total de sowbiba sur TrashTalk (1 842, puis 1 941) est égal à la somme des picks de l'app, x2 compris. Un Best Pick ne rapporte aucun point. La variation du total sert de **contrôle de cohérence** du x2 lu (voir ci-dessous).
+- **x2 :** d'après l'utilisateur (14/12/2026), **TrashTalk indique le x2 d'un pick dès la révélation de 00h00**. Le relevé de 00h10 le **lit directement** (emplacement exact à repérer lors du premier relevé réel ; la marque n'a pas été vue sur les pages consultées le 14/12 à 10h, avant toute révélation x2). Contrôle au relevé de 9h : variation du total ≈ 2 × score si x2, 1 × sinon. Un désaccord lève un avertissement, sans écraser la valeur lue.
 - **Exécution :** PC de l'utilisateur, toujours allumé. Crontab versionné dans `ops/crontab.ttfl`, lanceur `ops/ttfl-cron.sh` (verrou, log, `notify-send` en cas d'échec). Synchros tracées dans `sync_log`.
 - **Règles TTFL :** `docs/regles-ttfl.md` (cooldown J+30 dans les deux sens, x2 mensuel de novembre à avril).
 
@@ -72,12 +72,12 @@ L'utilisateur a choisi **B**.
 - **Commande de connexion** `group_sync --login` : ouvre le profil avec écran ; l'utilisateur se connecte lui-même.
 - **Garde de session :** si la page équipe ne contient pas le tableau du classement ni les 6 membres attendus, c'est la page de connexion. Le relevé n'écrit rien et sort en erreur, ce qui déclenche `sync_log` en erreur et la notification bureau, avec le message « TrashTalk déconnecté : lancer group_sync --login ».
 - **Données lues :**
-  - **onglet Général :** pseudo, identifiant TT du membre (lien de sa fiche), total, dernier pick et score ;
+  - **onglet Général :** pseudo, identifiant TT du membre (lien de sa fiche), total, dernier pick, score et **marque x2** ;
   - **onglet du mois :** total du mois et nombre de Best Picks ;
   - **fiches des membres :** les 5 derniers picks (date et joueur). On les lit **à chaque relevé**, ce qui permet de rattraper une nuit manquée et de dater exactement chaque pick.
 - **Créneaux** (crontab) :
   - **00h10** : picks révélés ;
-  - **9h00** : scores stabilisés, puis déduction du x2 sur la soirée de la veille.
+  - **9h00** : scores stabilisés et contrôle du x2 de la veille.
 
   Les deux créneaux passent par `ttfl-cron.sh` (nouveau job `group`) pour profiter du verrou et de l'alerte.
 - **Correspondance des joueurs :** associer le nom TrashTalk à `players.id` avec le même rapprochement de noms que les blessures ESPN (`match_injury_to_player`, accents compris). Si aucun joueur ne correspond, enregistrer le nom brut et lever un avertissement, sans échec du relevé.
@@ -87,20 +87,20 @@ L'utilisateur a choisi **B**.
 Accès réservé à la clé service, RLS activée sans policy, `revoke` pour anon et authenticated (comme la migration 028).
 
 - **`group_members`** : `tt_id` (clé), `pseudo`, `is_me`.
-- **`group_picks`** : `(tt_id, date)` unique, `player_id` (nullable), `player_name_tt`, `score` (nullable tant que la soirée n'est pas notée), `is_x2` (nullable tant que pas déduit), `seen_at`, `updated_at`.
-- **`group_snapshots`** : un relevé par membre et par créneau, avec `tt_id`, `taken_at`, `season_total`, `month_total`, `best_picks`, `national_rank`. La déduction du x2 et les courbes en dépendent.
+- **`group_picks`** : `(tt_id, date)` unique, `player_id` (nullable), `player_name_tt`, `score` (nullable tant que la soirée n'est pas notée), `is_x2` (lu à la révélation), `seen_at`, `updated_at`.
+- **`group_snapshots`** : un relevé par membre et par créneau, avec `tt_id`, `taken_at`, `season_total`, `month_total`, `best_picks`, `national_rank`. Le contrôle du x2 et les courbes en dépendent.
 
 Le pick de sowbiba est aussi enregistré dans `group_picks` (comparaison homogène). La table `picks` de l'app reste la référence du moteur.
 
 ### Déductions (Python pur, testées)
 
-- **x2 du membre M sur la soirée D :** la variation du total saison entre le relevé du matin de D+1 et celui de la soirée précédente vaut environ 2 × score, avec une tolérance pour les corrections de scores des autres soirées. Le statut **x2 du mois** de M est « utilisé » dès qu'une soirée du mois a `is_x2 = true`.
+- **x2 du mois de M :** « utilisé » dès qu'une soirée du mois a `is_x2 = true` (lu à 00h10). **Contrôle** : la variation du total saison entre deux relevés du matin vaut environ (1 ou 2) × score, avec une tolérance pour les corrections de scores des autres soirées.
 - **Joueurs bloqués de M pour la soirée F :** les picks de M à moins de 30 jours de F (R3). La liste est incomplète avant mi-janvier ; la page l'indique.
 - **Projection de fin de mois :** total du mois + moyenne des 14 derniers soirs × soirées restantes du mois + x2 restant (évalué à la moyenne du membre).
 
 ### x2 de décembre 2026 (avant le premier relevé)
 
-Avant le premier relevé (nuit du 14 au 15/12), aucun x2 ne peut être déduit. On stocke une **déclaration manuelle**, avec un statut à trois valeurs (`utilisé`, `probable`, `non utilisé`) et une source (`déclaré` ou `déduit`). Déclaré par l'utilisateur le 14/12/2026 :
+Avant le premier relevé (nuit du 14 au 15/12), les x2 joués du 1er au 13/12 ne sont pas visibles. On stocke une **déclaration manuelle**, avec un statut à trois valeurs (`utilisé`, `probable`, `non utilisé`) et une source (`déclaré` ou `relevé`). Déclaré par l'utilisateur le 14/12/2026 :
 
 | Membre | x2 de décembre |
 |---|---|
@@ -110,7 +110,7 @@ Avant le premier relevé (nuit du 14 au 15/12), aucun x2 ne peut être déduit. 
 | LeMaritime | non utilisé |
 | fafane | non utilisé |
 
-Un x2 **déduit** après le 14/12 remplace la déclaration. Si un membre déclaré « utilisé » ou « probable » semble en jouer un deuxième dans le mois, la déduction l'emporte et un avertissement est levé. À partir de janvier, tout est déduit.
+Un x2 **relevé** après le 14/12 remplace la déclaration. Si un membre déclaré « utilisé » ou « probable » en joue un deuxième dans le mois, le relevé l'emporte et un avertissement est levé. À partir de janvier, tout est relevé.
 
 ### La nuit en direct (dans `/course`)
 
@@ -149,4 +149,4 @@ Elle demande un historique de cooldown complet (vers mi-janvier). Elle passera p
 - Les sélecteurs DOM exacts : la page équipe est rendue côté serveur, le texte se lit directement.
 - Le format exact des notifications.
 - La mise en page de `/course`, dans le style des pages existantes.
-- La tolérance numérique de la déduction du x2.
+- La tolérance numérique du contrôle du x2.
