@@ -10,9 +10,9 @@ const inFlight = new Map<string, Promise<unknown>>();
 
 export type SharedFetchOptions<T> = {
   maxAgeMs: number;
-  /** La réponse ne changera plus (match fini) : plus jamais redemandée. */
+  /** La réponse ne changera plus (match fini) : plus redemandée automatiquement. */
   isFinal?: (data: T) => boolean;
-  /** Ignore le cache (bouton « actualiser »), mais rejoint un appel en vol. */
+  /** Ignore le cache, match fini compris (bouton « actualiser »), mais rejoint un appel en vol. */
   force?: boolean;
   now?: () => number;
 };
@@ -26,12 +26,15 @@ export function peekShared<T>(url: string): { data: T; at: number } | null {
 export async function sharedFetch<T>(url: string, opts: SharedFetchOptions<T>): Promise<T | null> {
   const now = opts.now ?? Date.now;
   const hit = cache.get(url);
-  if (hit && (hit.final || (!opts.force && now() - hit.at < opts.maxAgeMs))) return hit.data as T;
+  if (hit && !opts.force && (hit.final || now() - hit.at < opts.maxAgeMs)) return hit.data as T;
   const pending = inFlight.get(url);
   if (pending) return pending as Promise<T | null>;
   const p = (async () => {
     try {
-      const res = await fetch(url, { cache: "no-store" });
+      // Forcé : paramètre jetable pour passer aussi le cache CDN de la route
+      // (5 min sur un match fini). Rangé sous l'URL d'origine.
+      const target = opts.force ? `${url}${url.includes("?") ? "&" : "?"}_=${now()}` : url;
+      const res = await fetch(target, { cache: "no-store" });
       if (!res.ok) return (hit?.data as T) ?? null;
       const data = (await res.json()) as T;
       cache.set(url, { data, at: now(), final: opts.isFinal?.(data) ?? false });

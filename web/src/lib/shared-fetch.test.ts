@@ -34,13 +34,17 @@ describe("sharedFetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("match fini : plus jamais redemandé, même forcé", async () => {
+  it("match fini : plus redemandé automatiquement, mais « actualiser » le redemande", async () => {
     fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ status: 3 }) }));
     const opts = { maxAgeMs: 15_000, now, isFinal: (d: { status: number }) => d.status === 3 };
     await sharedFetch("/api/x", opts);
     t = 3_600_000;
-    await sharedFetch("/api/x", { ...opts, force: true });
+    await sharedFetch("/api/x", opts);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    await sharedFetch("/api/x", { ...opts, force: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/x?_=3600000"); // passe le cache CDN
+    expect(peekShared("/api/x")?.at).toBe(3_600_000);
   });
 
   it("erreur : garde la dernière réponse", async () => {
