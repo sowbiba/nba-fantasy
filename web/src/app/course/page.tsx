@@ -3,6 +3,7 @@ import { getViewer } from "@/lib/viewer";
 import { loadCourse, type CourseData } from "@/lib/course-data";
 import { frDayMonth, parisDateTime } from "@/lib/date";
 import type { Standing } from "@/lib/course";
+import LiveNight from "./LiveNight";
 
 export const revalidate = 0;
 
@@ -84,6 +85,12 @@ export default async function CoursePage() {
             </table>
             <p className="text-[10px] text-[color:var(--color-text-dim)] mt-1">* déclaré à la main · projection = moyenne des 14 derniers soirs</p>
           </section>
+
+          {data.lastNight && data.lastNightPicks.some((p) => p.score == null) && (
+            <LiveNight picks={data.lastNightPicks.map((p) => ({
+              ttId: p.ttId, pseudo: p.pseudo, isMe: p.isMe, playerId: p.playerId, playerName: p.playerName,
+              gameId: p.gameId, isX2: p.isX2, seasonTotal: p.seasonTotal, monthTotal: p.monthTotal }))} />
+          )}
 
           {data.lastNight && (
             <section>
