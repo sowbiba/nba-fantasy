@@ -1,19 +1,18 @@
 """Relevé nocturne de l'équipe TrashTalk #MNTBRLLS (spec course du groupe).
 
 Lit la page équipe (onglets Général et du mois) et la fiche de chaque membre
-dans un profil Chromium dédié (`~/.ttfl-tt-profile`, jamais le Chrome
-principal), puis écrit membres, picks, relevés et x2 du mois (migration 038).
+dans le Chrome de l'utilisateur, via une session Claude sans fenêtre
+(engine/group/capture.py), puis écrit membres, picks, relevés et x2 du mois
+(migration 038).
 
   python -m engine.jobs.group_sync                 # relevé (00h10)
   python -m engine.jobs.group_sync --check         # relevé + contrôle du x2 (9h00)
-  python -m engine.jobs.group_sync --login         # connexion manuelle au profil dédié
   python -m engine.jobs.group_sync --declare-x2 2026-12 Tirouze=probable ...
 """
 import argparse
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -26,14 +25,12 @@ from engine.group.parse import (
     parse_team_general,
     parse_team_month,
 )
+from engine.group.capture import DumpPages, capture
 from engine.group.race import check_x2, month_x2_status
 from engine.io.espn import match_injury_to_player
 from engine.rules.game_types import is_eligible
 
 PARIS = ZoneInfo("Europe/Paris")
-TEAM_URL = "https://fantasy.trashtalk.co/?tpl=team"
-FICHE_URL = "https://fantasy.trashtalk.co/?tpl=halloffame&ttpl={}"
-PROFILE = Path.home() / ".ttfl-tt-profile"
 MEMBERS = {"LeMaritime", "Tirouze", "sowbiba", "Flavablazer", "fafane", "Obskurt"}
 ME = "sowbiba"
 MONTHS_FR = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août",
@@ -188,69 +185,11 @@ def declare_x2(repo, month: date, statuses: dict[str, str]) -> None:
                                  "status": s, "source": "declared"} for p, s in statuses.items()])
 
 
-class PlaywrightPages:
-    """Pages TrashTalk lues dans le profil dédié (Chromium, Playwright)."""
-
-    def __init__(self, profile: Path = PROFILE, headless: bool = True, month_label: str | None = None):
-        from playwright.sync_api import sync_playwright
-
-        self._pw = sync_playwright().start()
-        self._ctx = self._pw.chromium.launch_persistent_context(str(profile), headless=headless)
-        self._page = self._ctx.pages[0] if self._ctx.pages else self._ctx.new_page()
-        self._month_label = month_label or MONTHS_FR[datetime.now(PARIS).month - 1]
-
-    def close(self) -> None:
-        self._ctx.close()
-        self._pw.stop()
-
-    def _main_text(self) -> str:
-        self._page.wait_for_load_state("networkidle")
-        return self._page.inner_text("main") if self._page.query_selector("main") else self._page.inner_text("body")
-
-    def team(self, tab: str) -> tuple[str, dict[str, int]]:
-        self._page.goto(TEAM_URL)
-        if tab == "month":
-            self._page.get_by_text(self._month_label, exact=True).first.click(timeout=10_000)
-            self._page.wait_for_timeout(1500)
-        text = self._main_text()  # attend la page complète avant de lire les liens
-        links = self._page.eval_on_selector_all(
-            "a[href*='ttpl=']", "els => els.map(e => [e.innerText.trim(), e.getAttribute('href')])")
-        out = {}
-        for label, href in links:
-            if label and "ttpl=" in href:
-                out.setdefault(label, int(href.split("ttpl=")[1].split("&")[0]))
-        return text, out
-
-    def fiche(self, tt_id: int) -> str:
-        self._page.goto(FICHE_URL.format(tt_id))
-        btn = self._page.get_by_text("Decks joués", exact=True)
-        if btn.count():
-            btn.first.click()
-            self._page.wait_for_timeout(800)
-        return self._main_text()
-
-
-def _login() -> None:
-    from playwright.sync_api import sync_playwright
-
-    with sync_playwright() as pw:
-        ctx = pw.chromium.launch_persistent_context(str(PROFILE), headless=False)
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
-        page.goto("https://fantasy.trashtalk.co/")
-        print("Connecte-toi à TrashTalk dans la fenêtre, puis ferme-la.")
-        ctx.wait_for_event("close", timeout=0)
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--login", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--declare-x2", nargs="+", metavar=("MOIS", "PSEUDO=STATUT"))
     args = ap.parse_args(argv)
-    if args.login:
-        _login()
-        return 0
-
     from engine.io.repo import SupabaseRepo
     repo = SupabaseRepo.from_env()
     if args.declare_x2:
@@ -261,21 +200,20 @@ def main(argv: list[str] | None = None) -> int:
 
     now = datetime.now(UTC)
     log_id = repo.start_log("group_sync")
-    pages = None
     try:
-        pages = PlaywrightPages(month_label=MONTHS_FR[night_of(now.astimezone(PARIS)).month - 1])
-        res = run(repo, pages, now, check=args.check)
+        dump = capture(MONTHS_FR[night_of(now.astimezone(PARIS)).month - 1])
+        if dump["general"] is None:
+            raise SessionExpired("page équipe absente de la capture (Chrome fermé, extension "
+                                 "déconnectée ou TrashTalk déconnecté)")
+        res = run(repo, DumpPages(dump), now, check=args.check)
     except SessionExpired as exc:
         repo.finish_log(log_id, status="error",
-                        error=f"TrashTalk déconnecté : lancer python -m engine.jobs.group_sync --login ({exc})")
+                        error=f"Relevé TrashTalk impossible : vérifier Chrome, l'extension et la connexion TrashTalk ({exc})")
         print(f"group_sync : {exc}", file=sys.stderr)
         return 1
     except Exception as exc:
         repo.finish_log(log_id, status="error", error=str(exc))
         raise
-    finally:
-        if pages:
-            pages.close()
     repo.finish_log(log_id, status="success", players_updated=res.picks,
                     error="; ".join(res.warnings) if res.warnings else None)
     print(f"group_sync {now.astimezone(PARIS):%d/%m %H:%M} : {res.picks} picks, {len(res.warnings)} avertissement(s)")

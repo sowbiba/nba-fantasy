@@ -58,8 +58,23 @@ def test_fiche_5_picks():
     assert [p.date for p in picks] == sorted((p.date for p in picks), reverse=True)
 
 
-def test_fiche_sans_colonne_ttfl():
-    text = "Date\nJoueur\nTTFL\n13-12-2026\nDarius Acuff Jr.\n12-12-2026\nAnthony Davis\n"
+def test_fiche_format_reel_du_14_12():
+    # Texte réel (get_page_text, 14/12/2026) : une ligne par pick, colonne x2 vide.
+    text = ("Decks joués\n5 derniers picks\nDate Joueur TTFL x2\n13-12-2026 Darius Acuff Jr. 54\n"
+            "12-12-2026 Anthony Davis 29\n07-12-2026 Scottie Barnes 77 \n\nTab Context:\n")
+    picks = parse_member_fiche(text)
+    assert picks == [FichePick(date(2026, 12, 13), "Darius Acuff Jr.", 54, False),
+                     FichePick(date(2026, 12, 12), "Anthony Davis", 29, False),
+                     FichePick(date(2026, 12, 7), "Scottie Barnes", 77, False)]
+
+
+def test_fiche_x2_marque_numerique():
+    picks = parse_member_fiche("Date Joueur TTFL x2\n08-12-2026 Jalen Johnson 48 2\n")
+    assert picks == [FichePick(date(2026, 12, 8), "Jalen Johnson", 48, True)]
+
+
+def test_fiche_sans_score():
+    text = "Date Joueur TTFL x2\n13-12-2026 Darius Acuff Jr.\n12-12-2026 Anthony Davis\n"
     picks = parse_member_fiche(text)
     assert picks == [FichePick(date(2026, 12, 13), "Darius Acuff Jr.", None, None),
                      FichePick(date(2026, 12, 12), "Anthony Davis", None, None)]

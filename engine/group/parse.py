@@ -15,7 +15,6 @@ _PICK = re.compile(r"^(.+) \((-?\d+)(?: pts|\*2)\)$")
 _RANK = re.compile(r"^\d+$")
 _BP = re.compile(r"^BP x(\d+)$")
 _DATE = re.compile(r"^(\d{2})-(\d{2})-(\d{4})$")
-_FICHE_SCORE = re.compile(r"^(-?\d+)(?:\s*[×*x]\s*2(?:\s*=\s*-?\d+)?)?(?: pts)?$")
 
 
 class SessionExpired(Exception):
@@ -87,26 +86,31 @@ def parse_team_month(text: str) -> dict[str, tuple[int, int]]:
     return out
 
 
+_ROW = re.compile(r"^(\d{2})-(\d{2})-(\d{4}) (.+)$")
+_SCORE_TOKEN = re.compile(r"^-?\d+$")
+
+
 def parse_member_fiche(text: str) -> list[FichePick]:
-    """Tableau « 5 derniers picks » (Date / Joueur / TTFL), du plus récent au plus ancien."""
-    lines = _lines(text)
-    try:
-        start = lines.index("TTFL") + 1
-    except ValueError:
-        return []
+    """Tableau « 5 derniers picks » de la fiche d'un membre, du plus récent au
+    plus ancien. Format réel (14/12/2026) : une ligne par pick,
+    « 13-12-2026 Darius Acuff Jr. 54 », colonne x2 vide sinon marquée après
+    le score. Score absent tant que la soirée n'est pas notée (score None)."""
     picks: list[FichePick] = []
-    i = start
-    while i + 1 < len(lines):
-        m = _DATE.match(lines[i])
+    lines = _lines(text)
+    start = next((i + 1 for i, l in enumerate(lines) if l.startswith("Date Joueur")), None)
+    if start is None:
+        return []  # tableau absent ou replié : pas de lignes « meilleur/pire pick » par erreur
+    for line in lines[start:]:
+        m = _ROW.match(line)
         if not m:
-            break
+            continue
         d = datetime(int(m.group(3)), int(m.group(2)), int(m.group(1))).date()
-        name = lines[i + 1]
-        score, x2, step = None, None, 2
-        if i + 2 < len(lines) and not _DATE.match(lines[i + 2]):
-            s = _FICHE_SCORE.match(lines[i + 2])
-            if s:
-                score, x2, step = int(s.group(1)), bool(re.search(r"[×*x]\s*2", lines[i + 2])), 3
-        picks.append(FichePick(d, name, score, x2))
-        i += step
+        tokens = m.group(4).split()
+        score, x2 = None, None
+        if len(tokens) >= 3 and _SCORE_TOKEN.match(tokens[-2]):
+            # « … 48 x2 » / « … 48 2 » / « … 48 ✓ » : score puis marque x2.
+            score, x2, tokens = int(tokens[-2]), True, tokens[:-2]
+        elif len(tokens) >= 2 and _SCORE_TOKEN.match(tokens[-1]):
+            score, x2, tokens = int(tokens[-1]), False, tokens[:-1]
+        picks.append(FichePick(d, " ".join(tokens), score, x2))
     return sorted(picks, key=lambda p: p.date, reverse=True)

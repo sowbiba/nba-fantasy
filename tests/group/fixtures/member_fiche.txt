@@ -16,21 +16,9 @@ TROPHÉES
 PALMARÈS
 Decks joués
 5 derniers picks
-Date
-Joueur
-TTFL
-13-12-2026
-Darius Acuff Jr.
-54
-12-12-2026
-Anthony Davis
-29
-10-12-2026
-Cooper Flagg
-47
-08-12-2026
-Jalen Johnson
-48×2=96
-07-12-2026
-Scottie Barnes
-41
+Date Joueur TTFL x2
+13-12-2026 Darius Acuff Jr. 54
+12-12-2026 Anthony Davis 29
+10-12-2026 Cooper Flagg 47
+08-12-2026 Jalen Johnson 48 x2
+07-12-2026 Scottie Barnes 41

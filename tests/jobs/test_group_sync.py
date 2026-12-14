@@ -26,10 +26,10 @@ GAMES = [
 
 
 # Fiche par défaut sans x2 (la fixture en a un le 08/12, testé à part).
-FICHE = (FIX / "member_fiche.txt").read_text().replace("48×2=96", "48")
+FICHE = (FIX / "member_fiche.txt").read_text().replace("48 x2", "48")
 
 
-LAST = {2: "Zion Williamson\n31", 3: "Alperen Sengun\n35", 4: "Cooper Flagg\n0", 6: "Alperen Sengun\n35"}
+LAST = {2: "Zion Williamson 31", 3: "Alperen Sengun 35", 4: "Cooper Flagg 0", 6: "Alperen Sengun 35"}
 
 
 class FakePages:
@@ -45,7 +45,7 @@ class FakePages:
     def fiche(self, tt_id):
         # Fiche par défaut cohérente avec le dernier pick de chaque membre sur la page Général.
         if self.fiche_text is FICHE and tt_id in LAST:
-            return FICHE.replace("Darius Acuff Jr.\n54", LAST[tt_id], 1)
+            return FICHE.replace("Darius Acuff Jr. 54", LAST[tt_id], 1)
         return self.fiche_text
 
 
@@ -84,7 +84,7 @@ def test_joueur_inconnu_avertit_sans_echouer():
 def test_score_corrige_met_a_jour():
     repo = _repo()
     run(repo, FakePages(), NOW, EXPECTED)
-    fiche = FICHE.replace("Anthony Davis\n29", "Anthony Davis\n33")
+    fiche = FICHE.replace("Anthony Davis 29", "Anthony Davis 33")
     run(repo, FakePages(fiche=fiche), NOW, EXPECTED)
     assert repo.group_picks[(33692, "2026-12-12")]["score"] == 33
     assert len(repo.group_picks) == 30
@@ -92,7 +92,7 @@ def test_score_corrige_met_a_jour():
 
 def test_x2_lu_a_minuit_marque_le_mois():
     repo = _repo()
-    fiche = FICHE.replace("Darius Acuff Jr.\n54", "Darius Acuff Jr.")
+    fiche = FICHE.replace("Darius Acuff Jr. 54", "Darius Acuff Jr.")
     general = (FIX / "team_general.txt").read_text().replace("Darius Acuff Jr. (54 pts)\n+221", "Darius Acuff Jr. (0*2)\n+221")
     run(repo, FakePages(general=general, fiche=fiche), datetime(2026, 12, 13, 23, 10, tzinfo=UTC), EXPECTED)
     p = repo.group_picks[(33692, "2026-12-13")]
@@ -155,7 +155,7 @@ def test_x2_releve_apres_declaration_utilise_avertit():
 
 def test_zero_de_la_fiche_avant_7h_non_note():
     repo = _repo()
-    fiche = FICHE.replace("Darius Acuff Jr.\n54", "Darius Acuff Jr.\n0")
+    fiche = FICHE.replace("Darius Acuff Jr. 54", "Darius Acuff Jr. 0")
     general = (FIX / "team_general.txt").read_text().replace("Darius Acuff Jr. (54 pts)\n+221", "Darius Acuff Jr. (0 pts)\n+221")
     run(repo, FakePages(general=general, fiche=fiche), MIDNIGHT, EXPECTED)
     assert repo.group_picks[(33692, "2026-12-13")]["score"] is None
@@ -163,7 +163,7 @@ def test_zero_de_la_fiche_avant_7h_non_note():
 
 def test_fiche_en_retard_cree_le_pick_depuis_la_page_generale():
     repo = _repo()
-    fiche = FICHE.replace("13-12-2026\nDarius Acuff Jr.\n54\n", "")
+    fiche = FICHE.replace("13-12-2026 Darius Acuff Jr. 54\n", "")
     general = (FIX / "team_general.txt").read_text().replace("Darius Acuff Jr. (54 pts)\n+221", "Darius Acuff Jr. (0*2)\n+221")
     res = run(repo, FakePages(general=general, fiche=fiche), MIDNIGHT, EXPECTED)
     p = repo.group_picks[(33692, "2026-12-13")]

@@ -247,10 +247,10 @@ Chaque alerte n'est envoyée qu'une fois par changement (`reminders_sent`, clé 
 
 ## Relevé du groupe (course du groupe)
 
-`engine/jobs/group_sync.py` lit chaque nuit la page équipe TrashTalk (#MNTBRLLS) et la fiche des 6 membres, dans un **profil Chromium dédié** (`~/.ttfl-tt-profile`, Playwright), jamais le Chrome principal. Données écrites dans les tables privées de la migration 038 (clé service uniquement).
+`engine/jobs/group_sync.py` lit chaque nuit la page équipe TrashTalk (#MNTBRLLS) et la fiche des 6 membres **dans le Chrome de l'utilisateur**, déjà connecté à TrashTalk : une session Claude sans fenêtre (`claude -p --chrome --model haiku`, `engine/group/capture.py`) pilote l'extension Claude in Chrome. Le texte des pages est repris tel quel dans les résultats de `get_page_text`, jamais réécrit par le modèle. Un navigateur automatisé (Playwright) est refusé par la vérification Cloudflare de TrashTalk (essai du 14/12/2026). Données écrites dans les tables privées de la migration 038 (clé service uniquement).
 
-- **Installation :** `./venv/bin/python -m pip install playwright && ./venv/bin/python -m playwright install chromium`.
-- **Connexion (une fois, et à chaque expiration de session) :** `./venv/bin/python -m engine.jobs.group_sync --login`. Une fenêtre s'ouvre : se connecter soi-même à TrashTalk, puis fermer la fenêtre.
+- **Prérequis :** Chrome ouvert avec l'extension Claude in Chrome connectée, session TrashTalk active dans Chrome, `claude` connecté (chemin forcé par `CLAUDE_BIN` si besoin). Coût : environ 0,02 à 0,05 $ et 2 minutes par relevé.
 - **Créneaux** (`ops/crontab.ttfl`) : `group` à 00h10 (picks révélés à minuit, x2 lu sur « Joueur (0*2) ») ; `groupcheck` à 9h05 (scores de la nuit, contrôle du x2 par la variation des totaux).
-- **Déconnexion :** si la page équipe ne montre pas les 6 membres, le relevé n'écrit rien, `sync_log` passe en erreur « TrashTalk déconnecté » et la notification bureau part. Relancer `--login`.
+- **Échec :** si la page équipe manque à la capture ou ne montre pas les 6 membres, le relevé n'écrit rien, `sync_log` (`group_sync`) passe en erreur et la notification bureau part. Vérifier Chrome, l'extension et la connexion TrashTalk.
+- **Membres :** identifiants TrashTalk dans `MEMBER_IDS` (`engine/group/capture.py`). Un nouveau membre s'y ajoute.
 - **x2 déclarés à la main :** `./venv/bin/python -m engine.jobs.group_sync --declare-x2 2026-12 Flavablazer=used Tirouze=probable …` (un x2 relevé ensuite l'emporte).
