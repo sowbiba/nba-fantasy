@@ -4,19 +4,25 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { setX2 } from "@/app/actions";
 import { isClosed, pickStanding } from "@/lib/display";
+import { useLiveBoxes } from "@/components/useLiveBoxes";
 
 export default function MyPickCard({
-  date, playerId, playerName, team, isX2, x2Allowed, closingAt, standing, injury,
+  date, playerId, playerName, team, isX2, x2Allowed, closingAt, standing, injury, gameId,
 }: {
   date: string; playerId: number; playerName: string; team: string; isX2: boolean; x2Allowed: boolean; closingAt: string;
   standing?: ReturnType<typeof pickStanding>;
   /** Statut de blessure du joueur pické (tout statut : règle « aucun risque »). */
   injury?: { status: string; comment: string | null } | null;
+  /** Match du pick : score TTFL live (ESPN) une fois la soirée fermée. */
+  gameId?: string;
 }) {
   const [x2, setLocalX2] = useState(isX2);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const closed = isClosed(closingAt);
+  const boxes = useLiveBoxes(closed && gameId ? [gameId] : []);
+  const box = gameId ? boxes[gameId] : undefined;
+  const line = box?.players.find((l) => l.player_id === playerId);
 
   const toggle = () => {
     setError(null);
@@ -60,6 +66,13 @@ export default function MyPickCard({
           {standing.best && (
             <> · n°1 : {standing.best.name} ({standing.best.projection.toFixed(1)})</>
           )}
+        </p>
+      )}
+      {box && box.status !== 1 && (
+        <p className="text-sm text-white mt-1 font-mono-num">
+          {box.status === 2 ? "Live" : "Fini"} : <span className="font-semibold">{(line?.ttfl_score ?? 0) * (x2 ? 2 : 1)} pts</span>
+          {line ? ` · ${line.minutes} min` : ""}{line?.on_court ? " · sur le terrain" : ""}
+          {` · ${box.away_team} ${box.away_score ?? 0}-${box.home_score ?? 0} ${box.home_team}`}
         </p>
       )}
       <p className="text-[11px] text-[color:var(--color-text-mute)] mt-1">

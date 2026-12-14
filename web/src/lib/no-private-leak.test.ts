@@ -24,6 +24,10 @@ const PRIVATE_TABLES = [
   "team_elo",
   "game_predictions",
   "season_pronos",
+  "group_members",
+  "group_picks",
+  "group_snapshots",
+  "group_x2_month",
 ];
 const PRIVATE_RPCS = ["period_stats", "player_calendar"];
 

@@ -15,4 +15,7 @@
 20 10-15 * * * /home/isow/workspace/perso/nba-fantasy/ops/ttfl-cron.sh daily
 # Soirée : toutes les 15 min jusqu'à la fermeture (au plus tard 00h00)
 */15 16-23 * * * /home/isow/workspace/perso/nba-fantasy/ops/ttfl-cron.sh daily
+# 00h10 : picks de l'équipe révélés à minuit ; 9h05 : scores et contrôle du x2
+10 0 * * * /home/isow/workspace/perso/nba-fantasy/ops/ttfl-cron.sh group
+5 9 * * * /home/isow/workspace/perso/nba-fantasy/ops/ttfl-cron.sh groupcheck
 # --- fin TTFL ---

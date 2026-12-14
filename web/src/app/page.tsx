@@ -223,7 +223,7 @@ export default async function TonightPage() {
 
       {pick && pickPlayer ? (
         <MyPickCard key={`${pick.id}-${pick.is_x2}`} date={deck} playerId={pickPlayer.id} playerName={pickPlayer.name} team={pickPlayer.team}
-                    isX2={pick.is_x2} x2Allowed={x2Allowed} closingAt={night?.closing_at ?? ""} standing={standing}
+                    isX2={pick.is_x2} x2Allowed={x2Allowed} closingAt={night?.closing_at ?? ""} standing={standing} gameId={pick.game_id}
                     injury={pickPlayer.injury_status ? { status: pickPlayer.injury_status, comment: pickPlayer.injury_short_comment ?? null } : null} />
       ) : (
         // Soirée fermée (matinale du week-end) : plus rien à picker, la bannière n'a plus lieu d'être.
