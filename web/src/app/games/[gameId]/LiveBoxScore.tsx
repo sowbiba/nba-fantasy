@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { boxIsFinal, boxUrl } from "@/components/useLiveBoxes";
+import { pageVisible, peekShared, sharedFetch } from "@/lib/shared-fetch";
 import Link from "next/link";
 
 const POLL_INTERVAL_MS = 15_000;
@@ -65,29 +67,29 @@ export default function LiveBoxScore({
   const [data, setData] = useState<LiveData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
-  const lastFetchRef = useRef<number>(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [fetchedAt, setFetchedAt] = useState(0);
 
-  const fetchLive = useCallback(async () => {
-    try {
-      setError(null);
-      const res = await fetch(`/api/live-box-score/${gameId}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as LiveData;
+  // Réponses partagées avec la carte de mon pick et la page Course
+  // (lib/shared-fetch) : pas de nouvel appel ESPN en changeant de page.
+  const apply = useCallback((json: LiveData | null) => {
+    setError(json ? null : "indisponible");
+    if (json) {
       setData(json);
-      lastFetchRef.current = Date.now();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "erreur");
-    } finally {
-      setLoading(false);
+      setFetchedAt(peekShared(boxUrl(gameId))?.at ?? Date.now());
     }
+    setLoading(false);
   }, [gameId]);
+  const load = useCallback((force: boolean) => {
+    if (!force && !pageVisible()) return;
+    sharedFetch<LiveData>(boxUrl(gameId), { maxAgeMs: POLL_INTERVAL_MS, isFinal: boxIsFinal, force }).then(apply);
+  }, [gameId, apply]);
+  const fetchLive = useCallback(() => load(false), [load]);
+  const refresh = useCallback(() => load(true), [load]);
 
   useEffect(() => {
-    fetchLive();
-  }, [fetchLive]);
+    sharedFetch<LiveData>(boxUrl(gameId), { maxAgeMs: POLL_INTERVAL_MS, isFinal: boxIsFinal }).then(apply);
+  }, [gameId, apply]);
 
   useEffect(() => {
     // Polling only matters while the game can still change.
@@ -130,7 +132,7 @@ export default function LiveBoxScore({
   const isLive = data?.status === 2;
   const isFinal = data?.status === 3 || initialStatus === "final";
   const secondsAgo = data
-    ? Math.max(0, Math.floor((now - lastFetchRef.current) / 1000))
+    ? Math.max(0, Math.floor((now - fetchedAt) / 1000))
     : 0;
 
   const homePlayers = (data?.players ?? [])
@@ -197,7 +199,7 @@ export default function LiveBoxScore({
                 : `Actualisé il y a ${secondsAgo}s`}
           </span>
           <button
-            onClick={fetchLive}
+            onClick={refresh}
             disabled={loading}
             className="inline-flex items-center gap-1 px-2 py-1 rounded border border-white/10 hover:border-[color:var(--color-flame)]/40 hover:text-[color:var(--color-flame)] transition-colors disabled:opacity-50"
           >
