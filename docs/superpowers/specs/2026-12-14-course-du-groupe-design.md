@@ -150,3 +150,17 @@ Elle demande un historique de cooldown complet (vers mi-janvier). Elle passera p
 - Le format exact des notifications.
 - La mise en page de `/course`, dans le style des pages existantes.
 - La tolérance numérique du contrôle du x2.
+
+## Refonte de la page `/course` (demandée le 14/12/2026, à faire)
+
+L'affichage livré le 14/12 ne plaît pas à l'utilisateur. Il le veut **comme sur TrashTalk** :
+
+- **Onglets :** Général · Deck de la semaine en cours · Deck précédent · Mois courant. Les classements de deck sont **lus sur les onglets « Deck N » de la page équipe** au relevé ; il faut les ajouter à la capture (`engine/group/capture.py`), au parseur et au stockage.
+- **Lignes :** rang, pseudo, total, dernier pick et son score (comme TrashTalk), avec sowbiba en couleur.
+- **Onglet du mois :** une **★ à côté du pseudo = x2 encore disponible ce mois-ci**. Un x2 « probable » est signalé à part.
+- **Toucher un membre** ouvre sa fiche :
+  - son x2 du mois ;
+  - les **stars encore disponibles** ce soir, et celles qu'il a grillées, avec leur date de retour (J+30, R3).
+- **Star = les 30 meilleures moyennes TTFL de la saison, 20 matchs joués minimum** (décision de l'utilisateur, 14/12/2026).
+- La section « Qui a grillé qui » disparaît : elle est remplacée par la fiche du membre.
+- On garde la nuit en direct (pendant les matchs) et la courbe, sous les onglets.
