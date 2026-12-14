@@ -61,6 +61,18 @@ def _game_for(games_by_date: dict[str, list[dict]], d: date, team: str | None) -
     return None
 
 
+def _game_from_logs(repo, rows: list[dict], today: date) -> None:
+    """Match d'un pick d'après le box score du joueur ce soir-là, quand il
+    existe : l'équipe actuelle du joueur est fausse après un transfert."""
+    pids = {r["player_id"] for r in rows if r["player_id"] is not None}
+    if not pids:
+        return
+    played = {(l["player_id"], str(l["date"])[:10]): l["game_id"]
+              for l in repo.game_logs_between(today - timedelta(days=40), today, pids)}
+    for r in rows:
+        r["game_id"] = played.get((r["player_id"], r["date"]), r["game_id"])
+
+
 def night_of(now_paris: datetime) -> date:
     """Soirée (date US) relevée : picks révélés à minuit Paris, notés le matin."""
     return (now_paris - timedelta(hours=12)).date()
@@ -126,8 +138,11 @@ def run(repo, pages: TTPages, now: datetime, expected: set[str] = MEMBERS, check
     repo.upsert_group_members([{"tt_id": m.tt_id, "pseudo": m.pseudo, "is_me": m.pseudo == ME} for m in members])
     nights: set[date] = set()
     night = night_of(now_paris)
+    rows_by_member = {m.tt_id: _pick_rows(m, fiches[m.tt_id], players, games_by_date, now_paris, res.warnings)
+                      for m in members}
+    _game_from_logs(repo, [r for pair in rows_by_member.values() for rows in pair for r in rows], today)
     for m in members:
-        with_x2, without_x2 = _pick_rows(m, fiches[m.tt_id], players, games_by_date, now_paris, res.warnings)
+        with_x2, without_x2 = rows_by_member[m.tt_id]
         for rows in (with_x2, without_x2):
             if rows:
                 repo.upsert_group_picks(rows)
@@ -158,8 +173,11 @@ def run(repo, pages: TTPages, now: datetime, expected: set[str] = MEMBERS, check
          "updated_at": now.isoformat()}
         for no, rows in decks.items() for p, (total, bp) in rows.items()])
 
+    # Mon x2 : la table picks de l'app connaît aussi ceux joués avant le relevé.
+    my_x2 = [date.fromisoformat(str(p["date"])[:10]) for p in repo.load_picks(season) if p.get("is_x2")]
+    my_x2 = [d for d in my_x2 if d <= night]  # un x2 prévu plus tard n'est pas joué
     for ms in sorted({_month_start(d) for d in nights}):
-        res.warnings += _update_month_x2(repo, members, ms)
+        res.warnings += _update_month_x2(repo, members, ms, my_x2)
     return res
 
 
@@ -184,7 +202,7 @@ def _month_end(ms: date) -> date:
     return (ms.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
 
-def _update_month_x2(repo, members: list[MemberRow], ms: date) -> list[str]:
+def _update_month_x2(repo, members: list[MemberRow], ms: date, my_x2: list[date] = ()) -> list[str]:
     current = repo.group_x2_month(ms)
     picks = repo.group_picks_between(ms, _month_end(ms))
     rows, warnings = [], []
@@ -192,9 +210,12 @@ def _update_month_x2(repo, members: list[MemberRow], ms: date) -> list[str]:
         prev = current.get(m.tt_id)
         declared = prev["status"] if prev and prev["source"] == "declared" else None
         dates = [date.fromisoformat(str(p["date"])[:10]) for p in picks if p["tt_id"] == m.tt_id and p.get("is_x2")]
+        if m.pseudo == ME:
+            dates = sorted(set(dates) | {d for d in my_x2 if _month_start(d) == ms})
         status, source, w = month_x2_status(declared, dates)
         warnings += [f"{m.pseudo} : {x}" for x in w]
-        if declared in ("used", "probable") and source == "read":
+        from_app = m.pseudo == ME and dates and set(dates) <= set(my_x2)  # le même x2, daté par l'app
+        if declared in ("used", "probable") and source == "read" and not from_app:
             warnings.append(f"{m.pseudo} : x2 déclaré « {declared} » puis un x2 relevé : deuxième x2 du mois ?")
         rows.append({"tt_id": m.tt_id, "month": ms.isoformat(), "status": status, "source": source})
     repo.upsert_group_x2_month(rows)

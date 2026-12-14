@@ -35,7 +35,7 @@ export type LiveRow = {
   live: number;
   minutes: number;
   onCourt: boolean;
-  state: "pre" | "in" | "post" | "none";
+  state: "pre" | "in" | "post" | "none" | "loading";
   projectedSeason: number;
   projectedMonth: number;
 };
@@ -51,7 +51,7 @@ export function liveNightRanking(picks: NightPick[], boxes: Record<string, LiveB
       return {
         ttId: p.ttId, pseudo: p.pseudo, isMe: p.isMe, playerName: p.playerName, gameId: p.gameId, isX2: p.isX2,
         live, minutes: line?.minutes ?? 0, onCourt: !!line?.on_court,
-        state: box ? STATE[box.status] : ("none" as const),
+        state: box ? STATE[box.status] : p.gameId ? ("loading" as const) : ("none" as const),
         projectedSeason: p.seasonTotal + live,
         projectedMonth: p.monthTotal + live,
       };

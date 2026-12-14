@@ -212,3 +212,39 @@ def test_onglets_deck_absents_avertissement_sans_echec():
     res = run(repo, FakePages(no_decks=True), NOW, EXPECTED)
     assert not repo.group_deck_totals and len(repo.group_snapshots) == 6
     assert any("deck" in w.lower() for w in res.warnings)
+
+
+def test_mon_x2_lu_dans_mes_picks_de_l_app():
+    # x2 joué avant le début du relevé : seule la table picks de l'app le connaît.
+    repo = FakeGroupRepo(players=PLAYERS, games=GAMES, picks=[
+        {"id": 1, "player_id": 12, "date": "2026-12-03", "season": "2026-27", "is_x2": True},
+        {"id": 2, "player_id": 13, "date": "2026-12-28", "season": "2026-27", "is_x2": True},  # prévu, pas joué
+    ])
+    run(repo, FakePages(), NOW, EXPECTED)
+    assert repo.group_x2[(3, "2026-12-01")]["status"] == "used"
+
+
+def test_mon_x2_prevu_plus_tard_ne_compte_pas():
+    repo = FakeGroupRepo(players=PLAYERS, games=GAMES, picks=[
+        {"id": 2, "player_id": 13, "date": "2026-12-28", "season": "2026-27", "is_x2": True}])
+    run(repo, FakePages(), NOW, EXPECTED)
+    assert repo.group_x2[(3, "2026-12-01")]["status"] == "unused"
+
+
+def test_match_d_un_ancien_pick_apres_transfert():
+    # Anthony Davis joue aujourd'hui pour LAL ; le 12/12 il était à WAS (game_logs).
+    players = [p | {"team": "LAL"} if p["id"] == 11 else p for p in PLAYERS]
+    games = GAMES + [{"id": "g12b", "date": "2026-12-12", "home_team": "LAL", "away_team": "PHX", "game_type": "regular"}]
+    logs = [{"player_id": 11, "game_id": "g12", "date": "2026-12-12", "season": "2026-27", "team": "WAS"}]
+    repo = FakeGroupRepo(players=players, games=games, logs=logs)
+    run(repo, FakePages(), NOW, EXPECTED)
+    assert repo.group_picks[(33692, "2026-12-12")]["game_id"] == "g12"
+
+
+def test_mon_x2_declare_puis_lu_dans_l_app_sans_fausse_alerte():
+    repo = FakeGroupRepo(players=PLAYERS, games=GAMES, picks=[
+        {"id": 1, "player_id": 12, "date": "2026-12-03", "season": "2026-27", "is_x2": True}])
+    run(repo, FakePages(), NOW, EXPECTED)
+    repo.group_x2[(3, "2026-12-01")] = {"tt_id": 3, "month": "2026-12-01", "status": "used", "source": "declared"}
+    res = run(repo, FakePages(), NOW, EXPECTED)
+    assert not any("deuxième x2" in w for w in res.warnings)

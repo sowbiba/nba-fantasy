@@ -20,6 +20,11 @@ describe("liveNightRanking", () => {
     expect(rows[0].state).toBe("in");
   });
 
+  it("match pas encore reçu d'ESPN : state loading, pas « pas de match »", () => {
+    const rows = liveNightRanking([pick({ gameId: "g1" })], {});
+    expect(rows[0].state).toBe("loading");
+  });
+
   it("pick sans match : state none, 0, toujours listé", () => {
     const rows = liveNightRanking([pick({ gameId: null })], {});
     expect(rows).toHaveLength(1);
