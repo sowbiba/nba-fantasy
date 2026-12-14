@@ -14,6 +14,7 @@
 
 ## Contraintes globales
 
+- **Mode connecté uniquement :** `/course`, son lien dans la navigation, la nuit en direct du groupe et le score live sur `MyPickCard` ne sont visibles que pour le propriétaire connecté. En mode public : aucun lien ; `/course` redirige vers `/` ; aucune donnée du groupe n'est envoyée au client. Test vitest : `BottomNav` sans propriétaire ne rend pas « Course ».
 - **Données privées :** les tables du groupe ont la RLS activée **sans policy**, plus `revoke all ... from anon, authenticated` (même schéma que la migration 028). Côté web, lecture **uniquement** via `ownerDb()`. Ajouter les tables à `web/src/lib/no-private-leak.test.ts` et `tests/sql/test_028_private.py` (`PRIVATE_SELECTS`).
 - **Profil navigateur :** `~/.ttfl-tt-profile`, jamais dans le dépôt. Le job ne lit **jamais** le profil Chrome principal ni ses cookies.
 - **Page équipe :** `https://fantasy.trashtalk.co/?tpl=team`. Fiche d'un membre : `https://fantasy.trashtalk.co/?tpl=halloffame&ttpl=<tt_id>` (exemple : LeMaritime = `33692`).
