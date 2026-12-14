@@ -53,3 +53,36 @@ def test_resultats_groupes_par_browser_batch():
     assert dump["month"].rstrip().endswith("307 pts")
     assert "Darius Acuff Jr. 54" in dump["fiches"][33692]
     assert "[navigate]" not in dump["month"]
+
+
+DECK_CUR = "Title: Dashboard\nURL: https://fantasy.trashtalk.co/?tpl=team\n---\nDeck 9\nDeck 8\nClassement decks courant\n1\nfafane\n0 pts\n"
+DECK_PREV = "Title: Dashboard\nURL: https://fantasy.trashtalk.co/?tpl=team\n---\nDeck 9\nDeck 8\n1\nLeMaritime\n223 pts\n"
+
+
+def test_to_dump_onglets_deck_par_position():
+    dump = to_dump([GENERAL, DECK_CUR, DECK_PREV, MONTH, FICHE])
+    assert "Classement decks courant" in dump["deck_current"]
+    assert "223 pts" in dump["deck_previous"]
+    assert "524 pts" in dump["month"]
+
+
+def test_to_dump_ignore_une_page_relue_deux_fois():
+    dump = to_dump([GENERAL, DECK_CUR, DECK_CUR, DECK_PREV, MONTH])
+    assert "223 pts" in dump["deck_previous"] and "524 pts" in dump["month"]
+
+
+def test_to_dump_sequence_douteuse_pas_de_deck_ni_de_mois():
+    # Deux pages sans repère : impossible de savoir laquelle est le mois.
+    dump = to_dump([GENERAL, DECK_PREV, MONTH])
+    assert dump["deck_current"] is None and dump["deck_previous"] is None and dump["month"] is None
+    assert dump["warnings"]
+
+
+def test_to_dump_ancien_format_mois_seul():
+    dump = to_dump([GENERAL, MONTH])
+    assert "524 pts" in dump["month"] and dump["deck_current"] is None
+
+
+def test_prompt_demande_les_deux_onglets_deck():
+    p = build_prompt("Décembre")
+    assert "Deck" in p and p.index("Deck") < p.index("« Décembre »")

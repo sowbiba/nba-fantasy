@@ -4,6 +4,7 @@ from datetime import date
 import pytest
 
 from engine.group.parse import (
+    parse_deck_numbers,
     FichePick,
     SessionExpired,
     assert_team_page,
@@ -87,3 +88,15 @@ def test_page_connexion_session_expiree():
 
 def test_page_equipe_ok():
     assert_team_page(_txt("team_general.txt"), MEMBERS)
+
+
+def test_numeros_des_decks_dans_l_ordre_des_onglets():
+    assert parse_deck_numbers(_txt("team_deck_current.txt")) == [9, 8]
+    assert parse_deck_numbers("Général\nDécembre\n") == []
+
+
+def test_onglet_deck_lu_comme_le_mois():
+    prev = parse_team_month(_txt("team_deck_previous.txt"))
+    assert prev["LeMaritime"] == (223, 1) and prev["Obskurt"] == (136, 0) and len(prev) == 6
+    cur = parse_team_month(_txt("team_deck_current.txt"))
+    assert cur["sowbiba"] == (0, 0) and len(cur) == 6

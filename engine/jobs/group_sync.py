@@ -21,6 +21,7 @@ from engine.group.parse import (
     MemberRow,
     SessionExpired,
     assert_team_page,
+    parse_deck_numbers,
     parse_member_fiche,
     parse_team_general,
     parse_team_month,
@@ -28,7 +29,7 @@ from engine.group.parse import (
 from engine.group.capture import DumpPages, capture
 from engine.group.race import check_x2, month_x2_status
 from engine.io.espn import match_injury_to_player
-from engine.rules.game_types import is_eligible
+from engine.rules.game_types import is_eligible, season_for_date
 
 PARIS = ZoneInfo("Europe/Paris")
 MEMBERS = {"LeMaritime", "Tirouze", "sowbiba", "Flavablazer", "fafane", "Obskurt"}
@@ -112,6 +113,7 @@ def run(repo, pages: TTPages, now: datetime, expected: set[str] = MEMBERS, check
     except Exception as exc:  # onglet du mois absent (1er du mois, page modifiée)
         month = {}
         res.warnings.append(f"onglet du mois illisible : {type(exc).__name__}")
+    decks = _read_decks(pages, text, expected, res.warnings)
     fiches = {m.tt_id: pages.fiche(m.tt_id) for m in members}  # tout lire avant d'écrire
 
     players = repo.load_players()
@@ -149,9 +151,33 @@ def run(repo, pages: TTPages, now: datetime, expected: set[str] = MEMBERS, check
         "best_picks": month_total.get(m.pseudo, (None, None))[1],
         "national_rank": m.national_rank} for m in members])
 
+    by_pseudo = {m.pseudo: m.tt_id for m in members}
+    season = season_for_date(night)
+    repo.upsert_group_deck_totals([
+        {"tt_id": by_pseudo[p], "season": season, "deck_no": no, "total": total, "best_picks": bp,
+         "updated_at": now.isoformat()}
+        for no, rows in decks.items() for p, (total, bp) in rows.items()])
+
     for ms in sorted({_month_start(d) for d in nights}):
         res.warnings += _update_month_x2(repo, members, ms)
     return res
+
+
+def _read_decks(pages: TTPages, general_text: str, expected: set[str],
+                warnings: list[str]) -> dict[int, dict[str, tuple[int, int]]]:
+    """Classements des onglets Deck en cours et précédent, par numéro de deck.
+    Facultatifs : un onglet absent ou douteux donne un avertissement."""
+    numbers = parse_deck_numbers(general_text)
+    out = {}
+    for i, tab in enumerate(("deck_current", "deck_previous")):
+        try:
+            rows = parse_team_month(pages.team(tab)[0])
+            if i >= len(numbers) or set(rows) != expected:
+                raise ValueError("membres ou numéro de deck manquants")
+            out[numbers[i]] = rows
+        except Exception as exc:
+            warnings.append(f"onglet {tab.replace('_', ' ')} illisible : {type(exc).__name__}")
+    return out
 
 
 def _month_end(ms: date) -> date:
@@ -206,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
             raise SessionExpired("page équipe absente de la capture (Chrome fermé, extension "
                                  "déconnectée ou TrashTalk déconnecté)")
         res = run(repo, DumpPages(dump), now, check=args.check)
+        res.warnings = dump.get("warnings", []) + res.warnings
     except SessionExpired as exc:
         repo.finish_log(log_id, status="error",
                         error=f"Relevé TrashTalk impossible : vérifier Chrome, l'extension et la connexion TrashTalk ({exc})")

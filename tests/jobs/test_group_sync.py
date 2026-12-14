@@ -33,13 +33,18 @@ LAST = {2: "Zion Williamson 31", 3: "Alperen Sengun 35", 4: "Cooper Flagg 0", 6:
 
 
 class FakePages:
-    def __init__(self, general=None, fiche=None):
+    def __init__(self, general=None, fiche=None, no_decks=False):
+        self.no_decks = no_decks
         self.general = general if general is not None else (FIX / "team_general.txt").read_text()
         self.fiche_text = fiche if fiche is not None else FICHE
 
     def team(self, tab):
         if tab == "month":
             return (FIX / "team_month.txt").read_text(), LINKS
+        if tab in ("deck_current", "deck_previous"):
+            if self.no_decks:
+                raise LookupError(tab)
+            return (FIX / f"team_{tab}.txt").read_text(), LINKS
         return self.general, LINKS
 
     def fiche(self, tt_id):
@@ -191,3 +196,19 @@ def test_onglet_du_mois_absent_avertit_et_continue():
     res = run(repo, NoMonthPages(), NOW, EXPECTED)
     assert len(repo.group_snapshots) == 6 and repo.group_snapshots[0]["month_total"] is None
     assert any("mois" in w for w in res.warnings)
+
+
+def test_classements_des_decks_enregistres_par_numero():
+    repo = _repo()
+    run(repo, FakePages(), NOW, EXPECTED)
+    d = repo.group_deck_totals
+    assert d[(33692, "2026-27", 8)]["total"] == 223 and d[(33692, "2026-27", 8)]["best_picks"] == 1
+    assert d[(3, "2026-27", 9)]["total"] == 0
+    assert len(d) == 12
+
+
+def test_onglets_deck_absents_avertissement_sans_echec():
+    repo = _repo()
+    res = run(repo, FakePages(no_decks=True), NOW, EXPECTED)
+    assert not repo.group_deck_totals and len(repo.group_snapshots) == 6
+    assert any("deck" in w.lower() for w in res.warnings)

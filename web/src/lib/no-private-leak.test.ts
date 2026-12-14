@@ -28,6 +28,7 @@ const PRIVATE_TABLES = [
   "group_picks",
   "group_snapshots",
   "group_x2_month",
+  "group_deck_totals",
 ];
 const PRIVATE_RPCS = ["period_stats", "player_calendar"];
 

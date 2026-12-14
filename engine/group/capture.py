@@ -31,10 +31,12 @@ def build_prompt(month_label: str) -> str:
     fiches = "\n".join(f"   - {FICHE_URL.format(i)}" for i in MEMBER_IDS.values())
     return f"""Avec les outils Claude in Chrome, dans un NOUVEL onglet (ne touche à aucun autre onglet) :
 1. Va sur {TEAM_URL} et appelle get_page_text.
-2. Clique sur l'onglet « {month_label} » de la page équipe, attends 2 secondes, appelle get_page_text.
-3. Pour chacune de ces fiches, dans l'ordre : navigue dessus, clique sur « Decks joués », attends 1 seconde, appelle get_page_text.
+2. Sur la page équipe, clique sur le PREMIER onglet dont le nom commence par « Deck » (deck en cours), attends 2 secondes, appelle get_page_text.
+3. Clique sur le DEUXIÈME onglet « Deck » (deck précédent), attends 2 secondes, appelle get_page_text.
+4. Clique sur l'onglet « {month_label} », attends 2 secondes, appelle get_page_text.
+5. Pour chacune de ces fiches, dans l'ordre : navigue dessus, clique sur « Decks joués », attends 1 seconde, appelle get_page_text.
 {fiches}
-4. Ferme l'onglet que tu as créé.
+6. Ferme l'onglet que tu as créé.
 Ne clique sur rien d'autre (aucun pari, aucun pick, aucune publicité). Réponds seulement OK."""
 
 
@@ -71,15 +73,33 @@ def _body(text: str) -> str:
     return text[:m.start()] if m else text
 
 
+CURRENT_DECK_MARK = "Classement decks courant"
+
+
 def to_dump(texts: list[str]) -> dict:
-    dump: dict = {"general": None, "month": None, "fiches": {}}
+    """Range les pages capturées. Les onglets Deck et du mois ont le même texte
+    et la même URL : ils sont reconnus par leur ordre (prompt), seul le deck en
+    cours portant un repère. Séquence douteuse → ni deck ni mois, plutôt que
+    de risquer d'écrire un total de deck comme total du mois."""
+    dump: dict = {"general": None, "deck_current": None, "deck_previous": None, "month": None,
+                  "fiches": {}, "warnings": []}
+    tabs: list[str] = []
     for t in texts:
         url = next((l[5:] for l in t.splitlines() if l.startswith("URL: ")), "")
         if "ttpl=" in url:
             dump["fiches"][int(url.split("ttpl=")[1].split("&")[0])] = _body(t)
         elif "tpl=team" in url:
-            key = "general" if "Classement général" in t else "month"
-            dump[key] = _body(t)
+            if "Classement général" in t:
+                dump["general"] = _body(t)
+            elif not tabs or tabs[-1] != _body(t):  # page relue deux fois
+                tabs.append(_body(t))
+    marks = [CURRENT_DECK_MARK in t for t in tabs]
+    if len(tabs) == 3 and not any(marks[1:]):
+        dump["deck_current"], dump["deck_previous"], dump["month"] = tabs
+    elif len(tabs) == 1 and not marks[0]:
+        dump["month"] = tabs[0]
+    elif tabs:
+        dump["warnings"].append(f"onglets Deck / mois : {len(tabs)} pages dans un ordre inattendu, ignorées")
     return dump
 
 

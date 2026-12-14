@@ -186,6 +186,9 @@ class SupabaseRepo:
     def upsert_group_x2_month(self, rows: list[dict]) -> None:
         self._upsert("group_x2_month", rows, "tt_id,month")
 
+    def upsert_group_deck_totals(self, rows: list[dict]) -> None:
+        self._upsert("group_deck_totals", rows, "tt_id,season,deck_no")
+
     def group_picks_between(self, start: date, end: date) -> list[dict]:
         return self._all(lambda: self.c.table("group_picks").select("*")
                          .gte("date", start.isoformat()).lte("date", end.isoformat()).order("date"))
