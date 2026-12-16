@@ -36,6 +36,10 @@ def test_general_x2():
     text = _txt("team_general.txt").replace("Cooper Flagg (0*2)", "Cooper Flagg (48*2)")
     flava = parse_team_general(text, LINKS)[3]
     assert (flava.last_pick_score, flava.last_pick_x2) == (48, True)
+    # format du 16/12 : « (brut*2=total pts) »
+    for pick, score in (("Victor Wembanyama (0*2=0 pts)", 0), ("Victor Wembanyama (24*2=48 pts)", 24)):
+        flava = parse_team_general(_txt("team_general.txt").replace("Cooper Flagg (0*2)", pick), LINKS)[3]
+        assert (flava.last_pick_name, flava.last_pick_score, flava.last_pick_x2) == ("Victor Wembanyama", score, True)
 
 
 def test_general_espaces_insecables():

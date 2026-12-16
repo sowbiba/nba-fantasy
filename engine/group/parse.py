@@ -2,7 +2,8 @@
 
 Fonctions pures sur le texte visible (`inner_text("main")`) : le relevé
 (engine/jobs/group_sync.py) s'occupe du navigateur. Formats observés le
-14/12/2026 : pick « Joueur (54 pts) » ou, en x2, « Joueur (0*2) » ;
+14/12/2026 : pick « Joueur (54 pts) » ou, en x2, « Joueur (0*2) » — devenu
+« Joueur (24*2=48 pts) » le 16/12 (score brut d'abord, dans les deux cas) ;
 total « 1 997 pts » (espaces fines ou insécables possibles).
 """
 import re
@@ -11,7 +12,7 @@ from datetime import date, datetime
 
 _SPACES = re.compile(r"[\s  ]")
 _TOTAL = re.compile(r"^([\d\s  ]+) pts$")
-_PICK = re.compile(r"^(.+) \((-?\d+)(?: pts|\*2)\)$")
+_PICK = re.compile(r"^(.+) \((-?\d+)(?: pts|(\*2)(?:=-?\d+ pts)?)\)$")
 _RANK = re.compile(r"^\d+$")
 _BP = re.compile(r"^BP x(\d+)$")
 _DATE = re.compile(r"^(\d{2})-(\d{2})-(\d{4})$")
@@ -68,7 +69,7 @@ def parse_team_general(text: str, links: dict[str, int]) -> list[MemberRow]:
             continue
         rows.append(MemberRow(pseudo=pseudo, tt_id=links[pseudo], national_rank=int(rank),
                               season_total=_int(t.group(1)), last_pick_name=p.group(1),
-                              last_pick_score=int(p.group(2)), last_pick_x2=pick.endswith("*2)")))
+                              last_pick_score=int(p.group(2)), last_pick_x2=bool(p.group(3))))
     return rows
 
 
