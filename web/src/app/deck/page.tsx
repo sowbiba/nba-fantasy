@@ -5,6 +5,7 @@ import { addDays, deckDate } from "@/lib/date";
 import { Night, Player } from "@/types";
 import DeckNight from "@/components/DeckNight";
 import { hasReturned } from "@/lib/injury-return";
+import { x2UsedElsewhere } from "@/lib/display";
 
 export const revalidate = 0;
 
@@ -18,12 +19,15 @@ export default async function DeckPage() {
 
   const today = deckDate();
   const until = addDays(today, 14);
-  const [nightsRes, planRes, picksRes] = await Promise.all([
+  const [nightsRes, planRes, picksRes, x2Res] = await Promise.all([
     supabase.from("nights").select("*").gte("date", today).lte("date", until).order("date"),
     db!.from("plan_latest").select("night, player_id, projection, explanation, is_x2").gte("night", today).lte("night", until),
     // Réservations jusqu'à 30 j : un joueur que le plan préfère peut être réservé au-delà des 14 j affichés.
     db!.from("picks").select("date, player_id, is_x2, game_id").gte("date", today).lte("date", addDays(today, 30)),
+    // x2 déjà posés depuis le début du mois : un seul par mois (R10).
+    db!.from("picks").select("date").eq("is_x2", true).gte("date", `${today.slice(0, 7)}-01`).lte("date", until),
   ]);
+  const x2Dates = ((x2Res.data || []) as { date: string }[]).map((r) => r.date);
   const nights = (nightsRes.data || []) as Night[];
   const plan = (planRes.data || []) as PlanRow[];
   const picks = (picksRes.data || []) as PickRow[];
@@ -37,7 +41,7 @@ export default async function DeckPage() {
     // Miroir de ELIGIBLE_TYPES (engine/rules/game_types.py, R4).
     .in("game_type", ["regular", "playoffs"]);
   const games = (gamesRes.data || []) as { id: string; date: string; home_team: string; away_team: string }[];
-  const dataError = [nightsRes, planRes, picksRes, playersRes, gamesRes].some((r) => r.error);
+  const dataError = [nightsRes, planRes, picksRes, x2Res, playersRes, gamesRes].some((r) => r.error);
 
   // Picks avec un dernier signalement daté : ont-ils déjà rejoué normalement
   // (quarantaine levée, miroir du moteur) ? Erreur de lecture → pas revenu.
@@ -79,7 +83,7 @@ export default async function DeckPage() {
           const sGame = sPlayer ? games.find((g) => g.date === n.date && (g.home_team === sPlayer.team || g.away_team === sPlayer.team)) : undefined;
           return (
             <DeckNight key={n.date} date={n.date} closingAt={n.closing_at} nGames={n.n_eligible_games}
-              isPhantom={n.is_phantom} isToday={n.date === today} mode={n.mode}
+              isPhantom={n.is_phantom} isToday={n.date === today} mode={n.mode} x2Used={x2UsedElsewhere(n.date, x2Dates)}
               pick={pick && pickPlayer ? { playerId: pickPlayer.id, name: pickPlayer.name, team: pickPlayer.team, injury: pickPlayer.injury_status, injuryReturn: pickPlayer.injury_return_date ?? null,
                 lastInjury: pickPlayer.injury_last_status && pickPlayer.injury_last_seen ? { status: pickPlayer.injury_last_status, seen: pickPlayer.injury_last_seen, returned: returned.has(pickPlayer.id) } : null,
                 isX2: pick.is_x2 } : null}

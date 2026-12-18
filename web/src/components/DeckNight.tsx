@@ -11,6 +11,8 @@ import X2Toggle from "./X2Toggle";
 
 export type DeckNightProps = {
   date: string; closingAt: string; nGames: number; isPhantom: boolean; isToday: boolean; mode: "regular" | "playoffs";
+  /** x2 du mois déjà posé un autre soir : pas de bouton. */
+  x2Used?: boolean;
   pick: { playerId: number; name: string; team: string; injury: string | null; injuryReturn?: string | null;
           /** Dernier statut daté, conservé après le retour : période de sécurité de
            *  7 jours, levée dès qu'il a rejoué normalement (`returned`). */
@@ -60,7 +62,7 @@ export default function DeckNight(p: DeckNightProps) {
             {p.pick.team}{p.pick.isX2 && (closed || !x2AllowedOn(p.date, p.mode)) ? " · x2" : ""}
             {p.suggestion?.isX2 && !p.pick.isX2 && p.suggestion.playerId === p.pick.playerId ? " · plan : x2 ce soir-là" : ""}
           </span>
-          {!closed && x2AllowedOn(p.date, p.mode) && (
+          {!closed && x2AllowedOn(p.date, p.mode) && (p.pick.isX2 || !p.x2Used) && (
             <span className="ml-1 align-middle"><X2Toggle key={`${p.pick.playerId}:${p.pick.isX2}`} date={p.date} isX2={p.pick.isX2} /></span>
           )}
           {p.pick.injury && HARD_OUT_STATUSES.has(p.pick.injury) && !closed && (

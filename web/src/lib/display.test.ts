@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bestFirstIsDescending,
   x2AllowedOn,
+  x2UsedElsewhere,
   displayedSortDir,
   formatPointDiff,
   homeState,
@@ -349,5 +350,17 @@ describe("isMyPick", () => {
   it("lit le tag mon_pick posé par le moteur", () => {
     expect(isMyPick({ tags: ["home", "mon_pick"] })).toBe(true);
     expect(isMyPick({ tags: ["home"] })).toBe(false);
+  });
+});
+
+describe("x2UsedElsewhere", () => {
+  it("x2 du mois posé un autre soir", () => {
+    expect(x2UsedElsewhere("2026-12-20", ["2026-12-03"])).toBe(true);
+  });
+  it("le x2 posé ce soir-là n'empêche pas de le retirer", () => {
+    expect(x2UsedElsewhere("2026-12-03", ["2026-12-03"])).toBe(false);
+  });
+  it("le x2 d'un autre mois ne compte pas", () => {
+    expect(x2UsedElsewhere("2027-01-02", ["2026-12-03"])).toBe(false);
   });
 });

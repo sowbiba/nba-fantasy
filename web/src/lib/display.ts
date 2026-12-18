@@ -26,6 +26,12 @@ export function x2AllowedOn(date: string, mode: "regular" | "playoffs" | null | 
   return mode === "regular" && X2_MONTHS.has(Number(date.slice(5, 7)));
 }
 
+/** R10 : un x2 par mois. Le x2 du mois de `date` est-il déjà posé un autre
+ *  soir ? Le bouton est alors masqué (la base le refuserait de toute façon). */
+export function x2UsedElsewhere(date: string, x2Dates: string[]): boolean {
+  return x2Dates.some((d) => d !== date && d.slice(0, 7) === date.slice(0, 7));
+}
+
 /** Points affichés pour un pick scoré : score réel × 2 si x2, sinon tel quel. */
 export function pickPoints(actualScore: number | null, isX2: boolean): number | null {
   return actualScore === null ? null : actualScore * (isX2 ? 2 : 1);

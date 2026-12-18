@@ -9,7 +9,7 @@ import PlayerList from "@/components/PlayerList";
 import RefreshButton from "@/components/RefreshButton";
 import MyPickCard from "@/components/MyPickCard";
 import { addDays, deckDate, frLongDate, parisTime } from "@/lib/date";
-import { HARD_OUT_STATUSES, homeState, isClosed, pickStanding, topDefender, x2AllowedOn, x2Hint, x2HintText } from "@/lib/display";
+import { HARD_OUT_STATUSES, homeState, isClosed, pickStanding, topDefender, x2AllowedOn, x2Hint, x2HintText, x2UsedElsewhere } from "@/lib/display";
 
 export const revalidate = 0;
 
@@ -74,7 +74,7 @@ async function getData() {
   const db = await ownerDb();
   const emptyList: { data: never[]; error: null } = { data: [], error: null };
   const emptySingle: { data: null; error: null } = { data: null, error: null };
-  const [nightRes, gamesRes, recsRes, pickRes, syncRes, planRes, futureRes] = await Promise.all([
+  const [nightRes, gamesRes, recsRes, pickRes, syncRes, planRes, futureRes, x2Res] = await Promise.all([
     supabase.from("nights").select("*").eq("date", deck).maybeSingle(),
     supabase.from("games").select("*").eq("date", deck).order("tip_off"),
     db ? db.from("recommendations").select("*").eq("date", deck).order("rank") : emptyList,
@@ -83,7 +83,10 @@ async function getData() {
     db ? db.from("plan_latest").select("night, player_id, is_x2").eq("night", deck).maybeSingle() : emptySingle,
     // Réservations à venir (30 j, comme le Deck) : badge « réservé le … vs … » sur les cartes.
     db ? db.from("picks").select("date, player_id, game_id").gt("date", deck).lte("date", addDays(deck, 30)).order("date") : emptyList,
+    // x2 posés ce mois-ci (R10 : un par mois).
+    db ? db.from("picks").select("date").eq("is_x2", true).gte("date", `${deck.slice(0, 7)}-01`).lte("date", `${deck.slice(0, 7)}-31`) : emptyList,
   ]);
+  const x2Dates = ((x2Res.data || []) as { date: string }[]).map((r) => r.date);
   const night = (nightRes.data as Night | null) ?? null;
   const plan = (planRes.data as PlanRow | null) ?? null;
   const games = ((gamesRes.data || []) as Game[]).filter((g) =>
@@ -152,10 +155,10 @@ async function getData() {
     ...r, defender: defenders.get(`${r.player_id}:${opponentOf(r)}`) ?? null, reserved: reservedOf(r),
   }));
 
-  const dataError = [nightRes, gamesRes, recsRes, pickRes, playersRes, planRes, futureRes, futureGamesRes].some((r) => r.error) || !!matchupError;
+  const dataError = [nightRes, gamesRes, recsRes, pickRes, playersRes, planRes, futureRes, futureGamesRes, x2Res].some((r) => r.error) || !!matchupError;
 
   return {
-    deck, night, games, recsWithPlayers, pick, dataError, plan, predictions,
+    deck, night, games, recsWithPlayers, pick, dataError, plan, predictions, x2Dates,
     pickPlayer: pick ? players.get(pick.player_id) ?? null : null,
     planPlayer: plan ? players.get(plan.player_id) ?? null : null,
     sync: (syncRes.data?.[0] || null) as SyncLog | null,
@@ -169,11 +172,12 @@ export default async function TonightPage() {
     return <PublicTonight deck={deck} games={games} dataError={dataError} />;
   }
 
-  const { deck, night, games, recsWithPlayers, pick, pickPlayer, plan, planPlayer, sync, dataError, predictions } = await getData();
+  const { deck, night, games, recsWithPlayers, pick, pickPlayer, plan, planPlayer, sync, dataError, predictions, x2Dates } = await getData();
   const state = homeState({ hasNight: !!night && night.n_eligible_games > 0, recCount: recsWithPlayers.length, hasPick: !!pick });
   const top3 = recsWithPlayers.slice(0, 3);
   const standing = pick ? pickStanding(recsWithPlayers, pick.player_id) : null;
-  const x2Allowed = x2AllowedOn(deck, pick ? pick.mode : night?.mode);
+  // Un x2 par mois : déjà posé un autre soir → ni bouton ni conseil x2.
+  const x2Allowed = x2AllowedOn(deck, pick ? pick.mode : night?.mode) && (!!pick?.is_x2 || !x2UsedElsewhere(deck, x2Dates));
   // R10 (informatif) : avec un pick, le moteur replanifie sur ce pick ; on ne suit le plan
   // que si son joueur est bien le pick (voir x2Hint).
   const hint = x2Hint({

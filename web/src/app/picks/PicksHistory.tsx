@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { addSecondChance, cancelPick } from "@/app/actions";
 import { frDayMonth, frLongDate } from "@/lib/date";
-import { isClosed, pickPoints, x2AllowedOn } from "@/lib/display";
+import { isClosed, pickPoints, x2AllowedOn, x2UsedElsewhere } from "@/lib/display";
 import X2Toggle from "@/components/X2Toggle";
 import CorrectionPanel from "./CorrectionPanel";
 
@@ -40,6 +40,8 @@ export default function PicksHistory({ rows, today, todayClosingAt }: { rows: Hi
     });
   };
 
+  const x2Dates = rows.filter((r) => r.is_x2).map((r) => r.date);
+
   return (
     <div>
       <ol className="flex flex-col gap-1.5">
@@ -66,7 +68,7 @@ export default function PicksHistory({ rows, today, todayClosingAt }: { rows: Hi
                     {r.date > today ? `réservé · ${frLongDate(r.date)}` : frLongDate(r.date)}
                   </div>
                   <div className="mt-1 flex items-start gap-3">
-                    {x2Editable && r.date >= today && <X2Toggle key={`${r.date}:${r.is_x2}`} date={r.date} isX2={r.is_x2} />}
+                    {x2Editable && r.date >= today && (r.is_x2 || !x2UsedElsewhere(r.date, x2Dates)) && <X2Toggle key={`${r.date}:${r.is_x2}`} date={r.date} isX2={r.is_x2} />}
                     {cancellable && (
                       <button onClick={() => cancel(r)} disabled={pending}
                               className="text-[10px] underline text-[color:var(--color-text-soft)]">
