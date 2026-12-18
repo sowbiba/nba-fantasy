@@ -131,8 +131,12 @@ python -m pytest tests/ -v
 # Frontend dev — écrit en prod (voir l'avertissement ci-dessus)
 cd web && npm run dev
 
-# Deploy Vercel
-cd web && npx vercel --prod
+# Deploy Vercel : automatique depuis le 18/12/2026
+#   push sur main        → production (ttfl-advisor.vercel.app)
+#   push d'une autre branche → déploiement de prévisualisation
+#   commit sans changement dans web/ → build ignoré (git diff --quiet HEAD^ HEAD -- .)
+# Projet Vercel « web », dossier racine « web ». Migrations : à appliquer AVANT le push.
+# Secours manuel (depuis la racine du dépôt, à cause du dossier racine) : npx vercel --prod
 ```
 
 ### Crontab local (complément du GitHub Action)

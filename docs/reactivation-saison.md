@@ -52,7 +52,7 @@ Demande de l'utilisateur (2026-09-27) : le box score ESPN ne dit pas qui est sur
    ```bash
    supabase db push --linked
    ```
-2. **(prod)** Déployer le front : `cd web && npx vercel --prod`.
+2. **(prod)** Déployer le front : pousser `main` (déploiement Vercel automatique depuis le 18/12/2026).
 3. Se connecter par code sur le téléphone (menu Picks → Connexion) et **tester un pick** (réservation ou remplacement) depuis le nouveau front. Ne pas continuer tant que ce test n'est pas concluant.
 4. **(prod)** Remettre la 022 en place et la pousser :
    ```bash
