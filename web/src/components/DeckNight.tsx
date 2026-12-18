@@ -16,7 +16,9 @@ export type DeckNightProps = {
   pick: { playerId: number; name: string; team: string; injury: string | null; injuryReturn?: string | null;
           /** Dernier statut daté, conservé après le retour : période de sécurité de
            *  7 jours, levée dès qu'il a rejoué normalement (`returned`). */
-          lastInjury?: { status: string; seen: string; returned?: boolean } | null; isX2: boolean } | null;
+          lastInjury?: { status: string; seen: string; returned?: boolean } | null; isX2: boolean;
+          /** Adversaire du soir : « vs BOS » à domicile, « @ BOS » à l'extérieur. */
+          opponent?: string | null } | null;
   /** Joueur du plan. Si la soirée est déjà pickée avec un autre joueur, le
    *  plan conteste la réservation ; `reservedOn` = autre soirée où ce joueur
    *  est déjà réservé (il faut alors échanger, pas remplacer en un clic). */
@@ -59,7 +61,7 @@ export default function DeckNight(p: DeckNightProps) {
             {p.pick.name}
           </Link>{" "}
           <span className="text-[11px] text-[color:var(--color-text-mute)]">
-            {p.pick.team}{p.pick.isX2 && (closed || !x2AllowedOn(p.date, p.mode)) ? " · x2" : ""}
+            {p.pick.team}{p.pick.opponent ? ` ${p.pick.opponent}` : ""}{p.pick.isX2 && (closed || !x2AllowedOn(p.date, p.mode)) ? " · x2" : ""}
             {p.suggestion?.isX2 && !p.pick.isX2 && p.suggestion.playerId === p.pick.playerId ? " · plan : x2 ce soir-là" : ""}
           </span>
           {!closed && x2AllowedOn(p.date, p.mode) && (p.pick.isX2 || !p.x2Used) && (

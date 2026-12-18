@@ -80,13 +80,16 @@ export default async function DeckPage() {
           const pickPlayer = pick ? players.get(pick.player_id) : undefined;
           const s = plan.find((p) => p.night === n.date);
           const sPlayer = s ? players.get(s.player_id) : undefined;
+          const pGame = pick && pickPlayer ? games.find((g) => g.id === pick.game_id)
+            ?? games.find((g) => g.date === n.date && (g.home_team === pickPlayer.team || g.away_team === pickPlayer.team)) : undefined;
           const sGame = sPlayer ? games.find((g) => g.date === n.date && (g.home_team === sPlayer.team || g.away_team === sPlayer.team)) : undefined;
           return (
             <DeckNight key={n.date} date={n.date} closingAt={n.closing_at} nGames={n.n_eligible_games}
               isPhantom={n.is_phantom} isToday={n.date === today} mode={n.mode} x2Used={x2UsedElsewhere(n.date, x2Dates)}
               pick={pick && pickPlayer ? { playerId: pickPlayer.id, name: pickPlayer.name, team: pickPlayer.team, injury: pickPlayer.injury_status, injuryReturn: pickPlayer.injury_return_date ?? null,
                 lastInjury: pickPlayer.injury_last_status && pickPlayer.injury_last_seen ? { status: pickPlayer.injury_last_status, seen: pickPlayer.injury_last_seen, returned: returned.has(pickPlayer.id) } : null,
-                isX2: pick.is_x2 } : null}
+                isX2: pick.is_x2,
+                opponent: pGame ? (pGame.home_team === pickPlayer.team ? `vs ${pGame.away_team}` : `@ ${pGame.home_team}`) : null } : null}
               suggestion={s && sPlayer && sGame ? { playerId: sPlayer.id, name: sPlayer.name, team: sPlayer.team, gameId: sGame.id, projection: s.projection, explanation: s.explanation, isX2: s.is_x2,
                 reservedOn: picks.find((x) => x.player_id === sPlayer.id && x.date !== n.date)?.date ?? null } : null} />
           );
