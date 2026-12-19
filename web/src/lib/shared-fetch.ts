@@ -6,6 +6,11 @@
 type Entry = { data: unknown; at: number; final: boolean };
 
 const cache = new Map<string, Entry>();
+
+/** Marge sur l'âge : un sondage toutes les 15 s retombe à ~15 s pile (minuterie
+ *  imprécise) ; sans elle, la réponse passait pour fraîche et le tic sautait
+ *  (rafraîchissement effectif à 30 s). */
+const AGE_SLACK_MS = 1_000;
 const inFlight = new Map<string, Promise<unknown>>();
 
 export type SharedFetchOptions<T> = {
@@ -26,18 +31,21 @@ export function peekShared<T>(url: string): { data: T; at: number } | null {
 export async function sharedFetch<T>(url: string, opts: SharedFetchOptions<T>): Promise<T | null> {
   const now = opts.now ?? Date.now;
   const hit = cache.get(url);
-  if (hit && !opts.force && (hit.final || now() - hit.at < opts.maxAgeMs)) return hit.data as T;
+  if (hit && !opts.force && (hit.final || now() - hit.at < opts.maxAgeMs - AGE_SLACK_MS)) return hit.data as T;
   const pending = inFlight.get(url);
   if (pending) return pending as Promise<T | null>;
+  // Âge compté depuis le départ de la requête, pas depuis la réponse : sinon
+  // la latence rend la réponse « trop jeune » au tic suivant.
+  const startedAt = now();
   const p = (async () => {
     try {
       // Forcé : paramètre jetable pour passer aussi le cache CDN de la route
       // (5 min sur un match fini). Rangé sous l'URL d'origine.
-      const target = opts.force ? `${url}${url.includes("?") ? "&" : "?"}_=${now()}` : url;
+      const target = opts.force ? `${url}${url.includes("?") ? "&" : "?"}_=${startedAt}` : url;
       const res = await fetch(target, { cache: "no-store" });
       if (!res.ok) return (hit?.data as T) ?? null;
       const data = (await res.json()) as T;
-      cache.set(url, { data, at: now(), final: opts.isFinal?.(data) ?? false });
+      cache.set(url, { data, at: startedAt, final: opts.isFinal?.(data) ?? false });
       return data;
     } catch {
       return (hit?.data as T) ?? null; // réseau coupé : on garde le dernier état

@@ -34,6 +34,17 @@ describe("sharedFetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("sondage à 15 s : chaque tic redemande, malgré la latence et une minuterie un peu en avance", async () => {
+    fetchMock.mockImplementation(async () => {
+      t += 800; // la réponse arrive 0,8 s après le départ
+      return { ok: true, json: async () => ({ status: 2 }) };
+    });
+    await sharedFetch("/api/x", { maxAgeMs: 15_000, now });
+    t = 14_990; // tic suivant, 10 ms en avance
+    await sharedFetch("/api/x", { maxAgeMs: 15_000, now });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("match fini : plus redemandé automatiquement, mais « actualiser » le redemande", async () => {
     fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ status: 3 }) }));
     const opts = { maxAgeMs: 15_000, now, isFinal: (d: { status: number }) => d.status === 3 };
