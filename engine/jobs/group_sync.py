@@ -250,13 +250,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         dump = capture(MONTHS_FR[night_of(now.astimezone(PARIS)).month - 1])
         if dump["general"] is None:
-            raise SessionExpired("page équipe absente de la capture (Chrome fermé, extension "
+            raise SessionExpired(dump.get("failure") or
+                                 "page équipe absente de la capture (Chrome fermé, extension "
                                  "déconnectée ou TrashTalk déconnecté)")
         res = run(repo, DumpPages(dump), now, check=args.check)
         res.warnings = dump.get("warnings", []) + res.warnings
     except SessionExpired as exc:
         repo.finish_log(log_id, status="error",
-                        error=f"Relevé TrashTalk impossible : vérifier Chrome, l'extension et la connexion TrashTalk ({exc})")
+                        error=f"Relevé TrashTalk impossible : {exc}")
         print(f"group_sync : {exc}", file=sys.stderr)
         return 1
     except Exception as exc:

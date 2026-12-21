@@ -76,13 +76,32 @@ def _body(text: str) -> str:
 CURRENT_DECK_MARK = "Classement decks courant"
 
 
-def to_dump(texts: list[str]) -> dict:
+# Causes d'échec reconnues dans la sortie de `claude -p` (21/12/2026 : les deux
+# relevés de la nuit avaient échoué, l'un Chrome fermé, l'autre connexion
+# Claude expirée, sous le même message).
+_FAILURES = (
+    (("authentication_failed", "Failed to authenticate"),
+     "connexion Claude Code expirée : relancer `claude auth login`"),
+    (("Browser extension is not connected",),
+     "extension Claude in Chrome non connectée : ouvrir Chrome et vérifier l'extension"),
+)
+
+
+def failure_cause(output: str) -> str | None:
+    """Cause d'un relevé vide, lue dans la sortie brute de `claude -p`."""
+    for marks, cause in _FAILURES:
+        if any(m in output for m in marks):
+            return cause
+    return None
+
+
+def to_dump(texts: list[str], failure: str | None = None) -> dict:
     """Range les pages capturées. Les onglets Deck et du mois ont le même texte
     et la même URL : ils sont reconnus par leur ordre (prompt), seul le deck en
     cours portant un repère. Séquence douteuse → ni deck ni mois, plutôt que
     de risquer d'écrire un total de deck comme total du mois."""
     dump: dict = {"general": None, "deck_current": None, "deck_previous": None, "month": None,
-                  "fiches": {}, "warnings": []}
+                  "fiches": {}, "warnings": [], "failure": failure}
     tabs: list[str] = []
     for t in texts:
         url = next((l[5:] for l in t.splitlines() if l.startswith("URL: ")), "")
@@ -127,4 +146,5 @@ def capture(month_label: str) -> dict:
         [claude, "-p", "--chrome", "--model", MODEL, "--output-format", "stream-json", "--verbose",
          "--allowedTools", TOOLS, "--", build_prompt(month_label)],
         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT_S)
-    return to_dump(page_texts(res.stdout.splitlines()))
+    texts = page_texts(res.stdout.splitlines())
+    return to_dump(texts, None if texts else failure_cause(res.stdout + res.stderr))

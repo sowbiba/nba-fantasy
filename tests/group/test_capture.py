@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from engine.group.capture import DumpPages, MEMBER_IDS, build_prompt, page_texts, to_dump
+from engine.group.capture import DumpPages, MEMBER_IDS, build_prompt, failure_cause, page_texts, to_dump
 
 GENERAL = "Title: Dashboard\nURL: https://fantasy.trashtalk.co/?tpl=team\n---\nClassement général de l'équipe.\n776\nLeMaritime\n"
 MONTH = "Title: Dashboard\nURL: https://fantasy.trashtalk.co/?tpl=team\n---\nDécembre\n1\nsowbiba\n524 pts\n"
@@ -86,3 +86,23 @@ def test_to_dump_ancien_format_mois_seul():
 def test_prompt_demande_les_deux_onglets_deck():
     p = build_prompt("Décembre")
     assert "Deck" in p and p.index("Deck") < p.index("« Décembre »")
+
+
+def test_failure_cause_connexion_claude_expiree():
+    out = json.dumps({"type": "assistant", "error": "authentication_failed", "message": {"content": [
+        {"type": "text", "text": "Failed to authenticate: this login reached its time limit and cannot be renewed."}]}})
+    assert "connexion Claude Code expirée" in failure_cause(out)
+
+
+def test_failure_cause_extension_chrome_absente():
+    out = "\n".join(_stream("Browser extension is not connected. Please ensure the Claude browser extension is installed"))
+    assert "extension Claude in Chrome" in failure_cause(out)
+
+
+def test_failure_cause_inconnue():
+    assert failure_cause("\n".join(_stream("Created new tab"))) is None
+
+
+def test_to_dump_sans_page_garde_la_cause():
+    assert to_dump([], failure="x")["failure"] == "x"
+    assert to_dump([GENERAL])["failure"] is None

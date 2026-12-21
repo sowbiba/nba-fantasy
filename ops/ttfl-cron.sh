@@ -42,6 +42,7 @@ if ! flock -w "$wait_s" 9; then
 fi
 if ! run >> "$LOG" 2>&1; then
   echo "$(date '+%F %T') TTFL $job KO" >> "$HOME/ttfl-sync-failures.log"
-  DISPLAY=:0 notify-send -u critical "TTFL $job KO" "voir $LOG" 2>/dev/null
+  # La dernière ligne du journal porte la cause (ex. connexion Claude expirée).
+  DISPLAY=:0 notify-send -u critical "TTFL $job KO" "$(tail -n 1 "$LOG" | cut -c1-200) — voir $LOG" 2>/dev/null
   exit 1
 fi
