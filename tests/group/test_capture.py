@@ -1,8 +1,9 @@
 import json
+from datetime import date
 
 import pytest
 
-from engine.group.capture import DumpPages, MEMBER_IDS, build_prompt, failure_cause, page_texts, to_dump
+from engine.group.capture import DumpPages, MEMBER_IDS, build_prompt, failure_cause, login_warning, page_texts, to_dump
 
 GENERAL = "Title: Dashboard\nURL: https://fantasy.trashtalk.co/?tpl=team\n---\nClassement général de l'équipe.\n776\nLeMaritime\n"
 MONTH = "Title: Dashboard\nURL: https://fantasy.trashtalk.co/?tpl=team\n---\nDécembre\n1\nsowbiba\n524 pts\n"
@@ -106,3 +107,17 @@ def test_failure_cause_inconnue():
 def test_to_dump_sans_page_garde_la_cause():
     assert to_dump([], failure="x")["failure"] == "x"
     assert to_dump([GENERAL])["failure"] is None
+
+
+STATUS = "Login method: Claude Max account\nSign-in ends: between 2027-01-16 and 2027-01-19 (2027-01-19T09:02:35.010Z)\n"
+
+
+def test_login_warning_prend_la_premiere_date_de_fin():
+    assert login_warning(STATUS, date(2027, 1, 8)) is None  # 8 jours
+    w = login_warning(STATUS, date(2027, 1, 9))  # 7 jours
+    assert "16/01" in w and "7 jour(s)" in w and "claude auth login" in w
+
+
+def test_login_warning_date_unique_ou_absente():
+    assert "0 jour(s)" in login_warning("Sign-in ends: 2027-01-16\n", date(2027, 1, 16))
+    assert login_warning("Login method: API key\n", date(2027, 1, 16)) is None

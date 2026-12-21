@@ -10,6 +10,8 @@ dans le Chrome de l'utilisateur, via une session Claude sans fenêtre
   python -m engine.jobs.group_sync --declare-x2 2026-12 Tirouze=probable ...
 """
 import argparse
+import os
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -26,7 +28,7 @@ from engine.group.parse import (
     parse_team_general,
     parse_team_month,
 )
-from engine.group.capture import DumpPages, capture
+from engine.group.capture import DumpPages, capture, check_login
 from engine.group.race import check_x2, month_x2_status
 from engine.io.espn import match_injury_to_player
 from engine.rules.game_types import is_eligible, season_for_date
@@ -255,6 +257,16 @@ def main(argv: list[str] | None = None) -> int:
                                  "déconnectée ou TrashTalk déconnecté)")
         res = run(repo, DumpPages(dump), now, check=args.check)
         res.warnings = dump.get("warnings", []) + res.warnings
+        login = check_login(now.astimezone(PARIS).date())
+        if login:
+            res.warnings.append(login)
+            if args.check:  # une alerte bureau par jour, au relevé du matin
+                try:
+                    subprocess.run(["notify-send", "-u", "critical", "TTFL : connexion Claude", login],
+                                   env={**os.environ, "DISPLAY": ":0"}, check=False, timeout=10,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except (OSError, subprocess.SubprocessError):
+                    pass
     except SessionExpired as exc:
         repo.finish_log(log_id, status="error",
                         error=f"Relevé TrashTalk impossible : {exc}")

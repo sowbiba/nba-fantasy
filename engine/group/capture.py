@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+from datetime import date
 from pathlib import Path
 
 # Identifiants TrashTalk des 6 membres (liens « ttpl= » de la page équipe,
@@ -138,10 +139,40 @@ class DumpPages:
         return self.dump["fiches"].get(tt_id, "")
 
 
+LOGIN_WARN_DAYS = 7
+
+
+def login_warning(status_text: str, today: date) -> str | None:
+    """Avertissement quand la connexion Claude Code finit dans 7 jours ou moins
+    (sortie de `claude auth status --text`). Une connexion dure environ un mois
+    et ne se prolonge pas ; le jeton d'un an de `claude setup-token` coupe
+    l'intégration Chrome. La ligne donne une ou deux dates : la première compte."""
+    line = next((l for l in status_text.splitlines() if l.startswith("Sign-in ends")), "")
+    ends = sorted(date.fromisoformat(d) for d in re.findall(r"\d{4}-\d{2}-\d{2}", line))
+    if not ends or (left := (ends[0] - today).days) > LOGIN_WARN_DAYS:
+        return None
+    return (f"connexion Claude Code : fin le {ends[0]:%d/%m} ({max(left, 0)} jour(s)), "
+            "relancer `claude auth login`")
+
+
+def _claude_bin() -> str:
+    # Le cron a un PATH minimal : chemin de claude par CLAUDE_BIN, PATH, ou ~/.local/bin.
+    return os.environ.get("CLAUDE_BIN") or shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+
+
+def check_login(today: date) -> str | None:
+    """login_warning sur la connexion de ce PC ; None si l'état est illisible."""
+    try:
+        res = subprocess.run([_claude_bin(), "auth", "status", "--text"], stdin=subprocess.DEVNULL,
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return login_warning(res.stdout, today)
+
+
 def capture(month_label: str) -> dict:
     """Lance la session Claude qui pilote Chrome et renvoie les pages capturées."""
-    # Le cron a un PATH minimal : chemin de claude par CLAUDE_BIN, PATH, ou ~/.local/bin.
-    claude = os.environ.get("CLAUDE_BIN") or shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+    claude = _claude_bin()
     res = subprocess.run(
         [claude, "-p", "--chrome", "--model", MODEL, "--output-format", "stream-json", "--verbose",
          "--allowedTools", TOOLS, "--", build_prompt(month_label)],
