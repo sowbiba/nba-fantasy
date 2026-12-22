@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveNightRanking, type LiveBox, type NightPick } from "./live-night";
+import { gameState, liveDot, liveNightRanking, type LiveBox, type NightPick } from "./live-night";
 
 const pick = (o: Partial<NightPick>): NightPick => ({
   ttId: 1, pseudo: "A", isMe: false, playerId: 1, playerName: "X", gameId: "g1", isX2: false,
@@ -34,5 +34,20 @@ describe("liveNightRanking", () => {
   it("joueur absent du box score (DNP) : 0 et 0 minute, état du match", () => {
     const rows = liveNightRanking([pick({ playerId: 9 })], { g1: box(3, [{ player_id: 1, minutes: 30, ttfl_score: 40 }]) });
     expect([rows[0].live, rows[0].minutes, rows[0].state]).toEqual([0, 0, "post"]);
+  });
+});
+
+describe("pastille du match", () => {
+  it("fixe avant, clignotante pendant, absente après ou sans match", () => {
+    expect(liveDot("pre")).toBe("fixed");
+    expect(liveDot("in")).toBe("blinking");
+    expect(liveDot("post")).toBeNull();
+    expect(liveDot("none")).toBeNull();
+    expect(liveDot("loading")).toBeNull();
+  });
+  it("état lu sur le box score du match", () => {
+    expect(gameState("g1", { g1: box(2, []) })).toBe("in");
+    expect(gameState("g1", {})).toBe("loading");
+    expect(gameState(null, {})).toBe("none");
   });
 });

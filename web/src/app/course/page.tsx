@@ -43,6 +43,8 @@ export default async function CoursePage() {
     { key: "month", ...data.month },
   ] : [];
 
+  const liveOn = !!data?.lastNight && data.lastNightPicks.some((p) => p.score == null);
+
   return (
     <div className="space-y-5 px-4 pt-6 pb-10">
       <h1 className="font-display text-4xl leading-none tracking-wide text-white">Course du groupe</h1>
@@ -50,9 +52,10 @@ export default async function CoursePage() {
         <p className="text-sm text-[color:var(--color-text-mute)]">Pas encore de relevé TrashTalk (00h10 et 9h05).</p>
       ) : (
         <>
-          <CourseBoards boards={boards} cards={data.cards} night={data.night} />
+          <CourseBoards boards={boards} cards={data.cards} night={data.night}
+            liveGames={liveOn ? Object.fromEntries(data.lastNightPicks.map((p) => [p.ttId, p.gameId])) : {}} />
 
-          {data.lastNight && data.lastNightPicks.some((p) => p.score == null) && (
+          {liveOn && (
             <LiveNight picks={data.lastNightPicks.map((p) => ({
               ttId: p.ttId, pseudo: p.pseudo, isMe: p.isMe, playerId: p.playerId, playerName: p.playerName,
               gameId: p.gameId, isX2: p.isX2, seasonTotal: p.seasonTotal, monthTotal: p.monthTotal }))} />

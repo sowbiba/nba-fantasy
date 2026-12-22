@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import type { Board, MemberCard, MonthRow, Row } from "@/lib/course-data";
+import { gameState, type LiveBox } from "@/lib/live-night";
+import LiveDot from "@/components/LiveDot";
+import { useLiveBoxes } from "@/components/useLiveBoxes";
 
 // Onglets façon TrashTalk (Général · Deck en cours · Deck précédent · Mois) ;
 // toucher un membre ouvre sa fiche (x2 du mois, stars disponibles / grillées).
@@ -16,7 +19,10 @@ function X2Mark({ row }: { row: Row }) {
   return null;
 }
 
-function BoardTable({ board, onPick }: { board: Board; onPick: (ttId: number) => void }) {
+function BoardTable({ board, onPick, liveGames, boxes }: {
+  board: Board; onPick: (ttId: number) => void;
+  liveGames: Record<number, string | null>; boxes: Record<string, LiveBox>;
+}) {
   return (
     <ul className="divide-y divide-white/5">
       {board.rows.map((r) => (
@@ -26,6 +32,7 @@ function BoardTable({ board, onPick }: { board: Board; onPick: (ttId: number) =>
             <span className="font-mono-num text-sm text-[color:var(--color-text-dim)]">{r.rank}</span>
             <span className="min-w-0">
               <span className="text-sm font-medium">{r.pseudo}</span>
+              {r.ttId in liveGames && <LiveDot state={gameState(liveGames[r.ttId], boxes)} />}
               <X2Mark row={r} />
               {r.bestPicks > 0 && <span className="ml-1.5 text-[10px] text-[color:var(--color-text-dim)]">BP x{r.bestPicks}</span>}
               {r.lastPick && (
@@ -107,9 +114,13 @@ function Card({ card, night, onClose }: { card: MemberCard; night: string; onClo
   );
 }
 
-export default function CourseBoards({ boards, cards, night }: {
+export default function CourseBoards({ boards, cards, night, liveGames = {} }: {
   boards: (Board & { key: string })[]; cards: MemberCard[]; night: string;
+  /** Match du pick de la nuit par membre, tant que la nuit n'est pas scorée. */
+  liveGames?: Record<number, string | null>;
 }) {
+  // Mêmes réponses que « La nuit en direct » (lib/shared-fetch) : aucun appel en plus.
+  const boxes = useLiveBoxes(Object.values(liveGames).filter((g): g is string => !!g));
   const [tab, setTab] = useState(boards[0].key);
   const [open, setOpen] = useState<number | null>(null);
   const board = boards.find((b) => b.key === tab) ?? boards[0];
@@ -125,7 +136,7 @@ export default function CourseBoards({ boards, cards, night }: {
           </button>
         ))}
       </div>
-      <BoardTable board={board} onPick={setOpen} />
+      <BoardTable board={board} onPick={setOpen} liveGames={liveGames} boxes={boxes} />
       {board.key === "month" && (
         <p className="mt-1 text-[10px] text-[color:var(--color-text-dim)]">★ x2 encore disponible ce mois-ci · ☆? x2 probablement joué · proj. = moyenne du mois × soirs restants (+ x2 s&apos;il reste) · touche un membre pour sa fiche</p>
       )}
