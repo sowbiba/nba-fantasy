@@ -194,3 +194,24 @@ def test_is_rest_detail_ou_commentaire_espn():
 
 def test_rest_constante():
     assert REST_STATUS == "Rest"
+
+
+def test_dnp_revenu_avec_des_minutes_normales():
+    # Dernier match joué à 75 % ou plus des minutes attendues : l'absence
+    # d'avant ne pèse presque plus (mesure sur 4 saisons).
+    assert dnp_risk_factor(_logs(32, 0, 34), exp_minutes=33) == 0.95
+    assert dnp_risk_factor(_logs(32, 30, 0), exp_minutes=33) == 0.95
+    assert dnp_risk_factor(_logs(32, 0, 0), exp_minutes=33) == 0.95
+    assert dnp_risk_factor(_logs(32, 30, 31), exp_minutes=33) == 1.0
+
+
+def test_dnp_revenu_avec_des_minutes_reduites_garde_la_penalite():
+    assert dnp_risk_factor(_logs(20, 0, 0), exp_minutes=33) == 0.55
+    assert dnp_risk_factor(_logs(20, 0, 34), exp_minutes=33) == 0.90
+    assert dnp_risk_factor(_logs(0, 30, 34), exp_minutes=33) == 0.75
+    assert dnp_risk_factor(_logs(0, 0, 34), exp_minutes=33) == 0.55
+
+
+def test_tonight_p_play_revenu_avec_des_minutes_normales():
+    logs = [{"minutes": 32}, {"minutes": 0}, {"minutes": 0}]
+    assert _tpp(None, logs=logs) == 0.95

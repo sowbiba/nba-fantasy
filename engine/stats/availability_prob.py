@@ -72,13 +72,30 @@ def play_probability(status: str | None) -> float:
     return INJURY_PLAY_PROBABILITY.get(status, 1.0)
 
 
-def dnp_risk_factor(recent_logs: list[dict]) -> float:
+# Joueur revenu : dernier match joué avec des minutes normales (cette part des
+# minutes attendues, la même que regular.RETURN_MIN_MINUTES_SHARE) après une
+# ou deux absences sur les 3 derniers matchs. Mesure sur 4 saisons
+# (2022-23 à 2025-26, joueurs à 20+ TTFL de moyenne, hors back-to-back) :
+# il rejoue le match suivant 0,94 à 0,97 fois aussi souvent qu'un joueur
+# sans absence (0,975 à 0,99 pour les 30+), que l'absence soit simple ou
+# double. Avant le 28/12/2026 : 0,90 (une absence) et 0,55 (deux), ce qui
+# écartait à tort une star tout juste revenue.
+RETURNED_MINUTES_SHARE = 0.75
+RETURNED_FACTOR = 0.95
+
+
+def dnp_risk_factor(recent_logs: list[dict], exp_minutes: float | None = None) -> float:
     """Pénalité pour un motif DNP que le flux ESPN n'a pas encore reflété.
-    `recent_logs` du plus récent au plus ancien, avec la clé minutes."""
+    `recent_logs` du plus récent au plus ancien, avec la clé minutes.
+    `exp_minutes` (minutes attendues) : s'il est fourni et que le dernier
+    match a été joué avec des minutes normales, RETURNED_FACTOR."""
     if not recent_logs:
         return 1.0
     last3 = recent_logs[:3]
     dnp = sum(1 for log in last3 if (log.get("minutes") or 0) == 0)
+    if (dnp and exp_minutes is not None and exp_minutes > 0
+            and (last3[0].get("minutes") or 0) >= RETURNED_MINUTES_SHARE * exp_minutes):
+        return RETURNED_FACTOR
     if len(last3) < 3:
         return 0.55 if dnp == len(last3) and dnp >= 1 else 1.0
     if dnp == 3:
@@ -142,7 +159,7 @@ def tonight_p_play(*, injury_status: str | None, recent_logs: list[dict], is_b2b
     récent et repos de back-to-back."""
     if injury_status or quarantined(injury_status=None, night=night, return_date=return_date, days_ahead=0):
         return 0.0
-    return dnp_risk_factor(recent_logs) * _b2b(is_b2b_second, exp_minutes, base)
+    return dnp_risk_factor(recent_logs, exp_minutes) * _b2b(is_b2b_second, exp_minutes, base)
 
 
 def future_p_play(*, injury_status: str | None, availability_rate: float,
