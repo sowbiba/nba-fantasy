@@ -215,3 +215,21 @@ def test_dnp_revenu_avec_des_minutes_reduites_garde_la_penalite():
 def test_tonight_p_play_revenu_avec_des_minutes_normales():
     logs = [{"minutes": 32}, {"minutes": 0}, {"minutes": 0}]
     assert _tpp(None, logs=logs) == 0.95
+
+
+def test_minutes_reduites_au_dernier_match():
+    from engine.stats.availability_prob import low_minutes_factor
+    assert low_minutes_factor(_logs(34, 30, 30), 34) == 1.0
+    assert low_minutes_factor(_logs(26, 30, 30), 34) == 1.0     # 76 %
+    assert low_minutes_factor(_logs(24, 30, 30), 34) == 0.95    # 71 %
+    assert low_minutes_factor(_logs(17, 30, 30), 34) == 0.80    # 50 %
+    assert low_minutes_factor(_logs(10, 30, 30), 34) == 0.50    # 29 %
+    assert low_minutes_factor(_logs(0, 30, 30), 34) == 1.0      # absence : dnp_risk_factor s'en charge
+    assert low_minutes_factor([], 34) == 1.0
+    assert low_minutes_factor(_logs(10), 0) == 1.0
+
+
+def test_tonight_p_play_minutes_reduites():
+    assert _tpp(None, logs=[{"minutes": 17}, {"minutes": 30}, {"minutes": 30}]) == 0.80
+    # se cumule avec une absence récente
+    assert _tpp(None, logs=[{"minutes": 17}, {"minutes": 0}, {"minutes": 30}]) == pytest.approx(0.90 * 0.80)
