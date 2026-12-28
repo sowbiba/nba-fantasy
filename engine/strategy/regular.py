@@ -68,6 +68,9 @@ class DecisionInputs:
     second_chances: list[SecondChance] = field(default_factory=list)
     series: list[SeriesRow] = field(default_factory=list)
     x2_used_months: frozenset[tuple[int, int]] = frozenset()   # mois où un pick is_x2 existe déjà
+    # Joueurs déjà doublés cette saison : règle TTFL 2026-27, « tu ne peux pas
+    # poser le x2 plusieurs fois sur le même joueur ».
+    x2_used_players: frozenset[int] = frozenset()
     # Facteur « écart de force » (L3a §2), rempli par build_decision_inputs
     # seulement si activé : écart attendu (domicile − extérieur) par id de
     # match, et modèle calibré à passer explicitement à decide(blowout=...).
@@ -395,7 +398,8 @@ def decide(inputs: DecisionInputs, tonight_source: str = TONIGHT_SOURCE, decay: 
     try:
         plan = solve([c for c in planner_cells if c.night in free_nights] + list(forced_cells.values()),
                      plan_nights, required=required, x2_months=x2_months,
-                     x2_nights={d for d in plan_nights if nights[d].mode == "regular"})
+                     x2_nights={d for d in plan_nights if nights[d].mode == "regular"},
+                     x2_excluded=inputs.x2_used_players)
     except RuntimeError:
         # Le plan est indicatif : son échec ne doit jamais priver la soirée
         # de ses recommandations (écrites par daily_sync juste après).

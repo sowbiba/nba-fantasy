@@ -218,3 +218,17 @@ def test_statut_1_sans_solution_leve(monkeypatch):
     monkeypatch.setattr(planner_mod, "milp", lambda *a, **k: _FakeRes(1, None))
     with pytest.raises(RuntimeError):
         solve([_cell(1, 0, 10.0)], [D0])
+
+
+def test_x2_jamais_deux_fois_sur_le_meme_joueur():
+    # Règle TTFL 2026-27 : un joueur déjà doublé dans la saison ne peut plus l'être.
+    cells = [_xcell(1, D1, 30, x2=20), _xcell(2, D2, 30, x2=35)]
+    plan = solve(cells, [D1, D2], x2_months={(D1.year, D1.month): False}, x2_excluded=frozenset({2}))
+    assert [d for d, e in plan.items() if e.is_x2] == [D1]
+    assert plan[D2].cell.player_id == 2          # toujours jouable, sans x2
+
+
+def test_x2_force_mais_seul_joueur_deja_double():
+    cells = [_xcell(1, D1, 10, x2=5)]
+    plan = solve(cells, [D1], x2_months={(D1.year, D1.month): True}, x2_excluded=frozenset({1}))
+    assert plan[D1].cell.player_id == 1 and not plan[D1].is_x2

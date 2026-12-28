@@ -105,6 +105,8 @@ def build_decision_inputs(
                             picks=picks, second_chances=second_chances, series=series,
                             x2_used_months=frozenset((p.date.year, p.date.month) for p in picks
                                                      if p.is_x2 and p.mode == "regular"),
+                            x2_used_players=frozenset(p.player_id for p in picks
+                                                      if p.is_x2 and p.mode == "regular" and p.season == season),
                             expected_margins=margins, blowout_model=model,
                             team_leaders=team_leaders, played_with=played_with)
     return inputs, profiles

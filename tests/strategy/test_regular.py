@@ -726,3 +726,10 @@ def test_classement_inchange_sans_pick_du_soir_ou_pick_absent_des_recos():
     d = decide(_inputs())
     assert rank_tonight(d.recommendations, None, {}) == d.recommendations
     assert rank_tonight(d.recommendations, 999, {}) == d.recommendations
+
+
+def test_x2_pas_sur_un_joueur_deja_double_cette_saison():
+    libre = decide(_inputs())
+    doubled = next(e.cell.player_id for e in libre.plan.values() if e.is_x2)
+    d = decide(_inputs(x2_used_players=frozenset({doubled})))
+    assert all(e.cell.player_id != doubled for e in d.plan.values() if e.is_x2)

@@ -65,12 +65,14 @@ def _month(d: date) -> tuple[int, int]:
 
 
 def _solve_milp(kept: list[Cell], required: set[date], x2_months: dict[tuple[int, int], bool],
-                x2_nights: frozenset[date] | set[date] | None):
+                x2_nights: frozenset[date] | set[date] | None,
+                x2_excluded: frozenset[int] | set[int] = frozenset()):
     """Variables : x[i] (cellule i retenue) puis z[j] (cellule x2_idx[j]
     retenue ET doublée), seulement pour les cellules éligibles au x2."""
     n = len(kept)
     x2_idx = [i for i, c in enumerate(kept)
-              if _month(c.night) in x2_months and (x2_nights is None or c.night in x2_nights)]
+              if _month(c.night) in x2_months and (x2_nights is None or c.night in x2_nights)
+              and c.player_id not in x2_excluded]
     m = len(x2_idx)
     obj = np.empty(n + m)
     obj[:n] = [-c.value for c in kept]
@@ -125,6 +127,7 @@ def solve(
     required: frozenset[date] | set[date] = frozenset(),
     x2_months: dict[tuple[int, int], bool] | None = None,
     x2_nights: frozenset[date] | set[date] | None = None,
+    x2_excluded: frozenset[int] | set[int] = frozenset(),
 ) -> dict[date, PlanEntry]:
     """Affectation joueurs × soirées (chaque joueur au plus une fois = R3 sur
     30 j, chaque soirée au plus un joueur) et soirée x2 de chaque mois (S3).
@@ -133,6 +136,8 @@ def solve(
     (absents = pas de x2) ; forcé = le x2 doit être posé dans l'horizon.
     `x2_nights` (optionnel) restreint le x2 à ces soirées (R10 : saison
     régulière seulement) ; None = toutes les soirées des mois listés.
+    `x2_excluded` : joueurs qui ne peuvent plus recevoir de x2 (règle TTFL
+    2026-27 : un seul x2 par joueur dans la saison) ; ils restent jouables.
     Si le modèle est infaisable à cause des mois forcés, il est relancé une
     fois sans forcer (journalisé). Temps limité (MILP_TIME_LIMIT_S) : la
     meilleure solution réalisable trouvée est alors retenue. Lève
@@ -142,11 +147,11 @@ def solve(
     if not kept:
         return {}
     req = set(required)
-    res, x2_idx = _solve_milp(kept, req, x2_months, x2_nights)
+    res, x2_idx = _solve_milp(kept, req, x2_months, x2_nights, x2_excluded)
     if not _has_solution(res) and any(x2_months.values()):
         log.warning("planificateur : x2 forcé infaisable (%s), relance sans forcer", res.message)
         x2_months = dict.fromkeys(x2_months, False)
-        res, x2_idx = _solve_milp(kept, req, x2_months, x2_nights)
+        res, x2_idx = _solve_milp(kept, req, x2_months, x2_nights, x2_excluded)
     if not _has_solution(res):
         raise RuntimeError(f"planificateur : pas de solution ({res.message})")
     n = len(kept)
