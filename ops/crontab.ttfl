@@ -5,6 +5,9 @@
 50 23 * * * /home/isow/workspace/perso/nba-fantasy/ops/ttfl-cron.sh nightly
 # 00h05 : recos et plan de la nouvelle soirée dès que le deck change de date
 5 0 * * * /home/isow/workspace/perso/nba-fantasy/ops/ttfl-cron.sh daily
+# 6h50 : blessures ESPN de la nuit et recos, juste avant l'alerte deck de 7h00
+# (sinon elle part sur le calcul de minuit, cas Embiid du 29/12/2026)
+50 6 * * * /home/isow/workspace/perso/nba-fantasy/ops/ttfl-cron.sh daily
 # 7h30 et 9h00 : stats de la nuit, scores des picks, recos du soir
 30 7 * * * /home/isow/workspace/perso/nba-fantasy/ops/ttfl-cron.sh morning
 0 9 * * * /home/isow/workspace/perso/nba-fantasy/ops/ttfl-cron.sh morning
